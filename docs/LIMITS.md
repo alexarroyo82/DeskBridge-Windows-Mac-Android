@@ -1,0 +1,9 @@
+# Scope of this review
+
+**Corrected with evidence.** RC12 restored skipped-edge entry in the owner's Windows topology. RC13 separated heartbeat reads from settings dispatch. RC14 moved eligible Windows input off that UI dependency. Initial physical acceptance supports the reported improvement. The older minimize failure is historical. A recurrence deserves new evidence.
+
+**Current limits.** A real safety stop may require a deliberate fresh connection. Synchronous native injection or an earlier ordered command can still delay input. A receipt means dispatch, not application acceptance. Changing focus, route or session can interrupt a batch. Shared Files latency, free space, cancellation and physical cleanup depend on network and filesystem behavior. Recovery verifies exit and refuses unsafe duplicates. It cannot guarantee completion of a blocked OS termination.
+
+**Open evidence.** The historical hard hangs and incomplete Windows process exits have no single confirmed explanation. The original source of every long native submission or Host queue delay is unknown. The inconsistent three-device paste run remains recorded. Earlier cancellation contention was reproduced and addressed, without universal clearance for simultaneous large transfers. The RC14 fixtures do not cover every physical interface, file provider, Explorer or Finder action, power transition, signing environment or permission prompt.
+
+**Unsupported or deferred.** No iOS, Mac Host, general remote desktop streaming, Internet relay, secure desktop, login-screen or lock-screen control. Windows elevation and macOS secure input can prevent delivery. Windows evidence covers Windows 11 x64. Native macOS build 237, redistribution of the signed Android APK and wider hardware testing remain outside this release. There is no promised schedule for additional platforms or distribution.

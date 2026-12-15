@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>DeskBridge</AssemblyName>
+    <Version>2.4.0-portfolio.rc14</Version>
+    <ApplicationIcon>DeskBridge.ico</ApplicationIcon>
+    <Product>DeskBridge</Product>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+  <ItemGroup><EmbeddedResource Include="DeskBridge.ico" LogicalName="DeskBridge.ApplicationIcon" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../DeskBridge.Core/DeskBridge.Core.csproj" /><PackageReference Include="QRCoder" Version="1.9.0" /></ItemGroup>
+</Project>

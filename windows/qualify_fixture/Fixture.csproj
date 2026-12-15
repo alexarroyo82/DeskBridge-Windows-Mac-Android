@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><TargetFramework>net10.0-windows</TargetFramework><UseWindowsForms>true</UseWindowsForms><OutputType>Exe</OutputType><AllowUnsafeBlocks>true</AllowUnsafeBlocks><StartupObject>DeskBridge.MobilePoolTrial</StartupObject><ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode><RootNamespace>DeskBridge</RootNamespace></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../src/DeskBridge/**/*.cs" Exclude="../src/DeskBridge/bin/**;../src/DeskBridge/obj/**"/>
+    <ProjectReference Include="../src/DeskBridge.Core/DeskBridge.Core.csproj"/><PackageReference Include="QRCoder" Version="1.9.0"/>
+  </ItemGroup>
+</Project>
