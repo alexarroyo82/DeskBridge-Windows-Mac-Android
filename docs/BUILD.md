@@ -29,13 +29,13 @@ On Apple Silicon, use Xcode command-line tools with Swift and the macOS SDK. The
 
 ## Android
 
-Use JDK 21, Android SDK platform 37 and build tools 36.0.0. From `android/`, run `gradlew.bat --no-daemon testDebugUnitTest assembleDebug` on Windows or `./gradlew --no-daemon testDebugUnitTest assembleDebug` on macOS/Linux. Set a task-local Gradle user home if a clean build is needed. Gradle uses Google Maven and Maven Central. Device and Host interoperability require a separate fixture or device trial.
+For the preserved signed APK follow the [Android guide](ANDROID.md). The following build steps are for source evaluation. Use JDK 21, Android SDK platform 37 and build tools 36.0.0. From `android/`, run `gradlew.bat --no-daemon testDebugUnitTest assembleDebug` on Windows or `./gradlew --no-daemon testDebugUnitTest assembleDebug` on macOS/Linux. Set a task-local Gradle user home if a clean build is needed. Gradle uses Google Maven and Maven Central. Device and Host interoperability require a separate fixture or device trial.
 
 The debug APK uses Android's debug signing and application ID `local.deskbridge.mobile.portfolio`. Its app data is separate from the daily-use controller. Release assembly is unsigned by default. An explicitly authorized owner-signed release requires `deskbridgeSigningFile` as an external Gradle property and `DESKBRIDGE_STORE_PASSWORD`, `DESKBRIDGE_KEY_PASSWORD`, and `DESKBRIDGE_KEY_ALIAS` from a private build environment. Use an external path and keep passwords out of command arguments and build logs. In-place release compatibility requires the same app ID, compatible signer and suitable version code.
 
 ## Install and roll back an approved build
 
-Use separate binary folders and retain the tested prior package and its checksum. For a planned Windows switch on an existing profile, confirm **Shared Files → Exit cleanup… → No**, close the original application normally, verify that the DeskBridge process tree exits, and keep a consistent private copy of the profile and file pool. Launch the replacement under the same Windows account. To roll back, verify full exit and relaunch the preserved executable with the compatible profile. Keep the same Mac account and original app bundle. A matching Android signer alone cannot guarantee a downgrade. Preserve the existing phone installation and use the separate debug identity for evaluation.
+Use separate binary folders and retain the tested prior package and its checksum. For a planned Windows switch on an existing profile, confirm **Shared Files → Exit cleanup… → No**, close the original application normally, verify that the DeskBridge process tree exits, and keep a consistent private copy of the profile and file pool. Launch the replacement under the same Windows account. To roll back, verify full exit and relaunch the preserved executable with the compatible profile. Keep the same Mac account and original app bundle. A matching Android signer alone cannot guarantee a downgrade. Preserve the existing phone installation and use the separate debug identity for source testing.
 
 ## Local release check
 

@@ -4,9 +4,9 @@
 
 ## 1 • Set up Windows Host
 
-1. Use two unlocked computers on the same trusted private physical Ethernet or Wi-Fi network. Pick the Windows 11 x64 PC with the keyboard and mouse as Host. For an existing installation, first read **Safe switch** below.
-2. Sign into GitHub with approved access. In the [RC14 release](https://github.com/alexarroyo82/deskbridge-windows-personal/releases/tag/v2.4.0-portfolio.rc14) download **DeskBridge-RC14-Windows-x64.zip** and **SHA256SUMS.txt**. The automatic source archives contain no runnable Windows release. Compare SHA-256 before use. Windows PowerShell in the download folder can show it with `Get-FileHash .\DeskBridge-RC14-Windows-x64.zip`. Stop on any mismatch.
-3. Use **Extract All** into a stable new local folder. Keep the notices. Check `Get-FileHash .\DeskBridge.exe` inside that folder against the release record. This is unsigned software. Verify provenance before running. Respect system warnings and policy. No administrator launch, service, installer or separate .NET download is needed.
+1. Use an unlocked Windows PC and an intended peer on the same trusted private physical Ethernet or Wi-Fi network. Pick the Windows 11 x64 PC with the keyboard and mouse as Host. For an existing installation, first read **Safe switch** below.
+2. Sign into GitHub with approved access. In the [RC14 review.2 release](https://github.com/alexarroyo82/deskbridge-windows-personal/releases/tag/v2.4.0-portfolio.rc14-review.2) download **DeskBridge-RC14-Windows-x64.zip** and **SHA256SUMS.txt**. The automatic source archives contain no runnable Windows release. Compare SHA-256 before use. Windows PowerShell in the download folder can show it with `Get-FileHash .\DeskBridge-RC14-Windows-x64.zip`. Stop on any mismatch.
+3. Use **Extract All** into a stable new local folder. Keep the notices. Check `Get-FileHash .\DeskBridge.exe` inside that folder against the [release record](RELEASE.md). This is unsigned software. Verify provenance before running. Respect system warnings and policy. No administrator launch, service, installer or separate .NET download is needed.
 4. Run **DeskBridge.exe** once. Choose **Pairing**, select **Host** in Mode and review **TCP port**. The Host address field is for the Client. In Windows Settings → Network & internet → the active network's properties find the physical adapter's **IPv4 address**. Use that address or a local hostname resolving to it. Exclude public addresses, VPNs, virtual adapters and URL prefixes.
 5. Choose **Displays → Identify**. Compare the numbered physical screens with the actual desk. Windows owns their physical coordinates. Arrange remote displays in DeskBridge once discovered. Select **Save settings**. Use **Apply layout** for layout changes.
 6. Select **Connect** to start listening. Keep Windows Firewall enabled. Authorize only the verified app on a trusted private network if prompted and permitted. Never open a public port, forward the router or disable protection. If network policy refuses access, stop and check the intended network with its owner.
@@ -26,19 +26,15 @@ Use the displayed ports if different. Each manual DB1 value contains a random se
 
 Extract the same Windows ZIP separately there. Launch as that PC's normal user. Choose **Pairing → Mode → Client**. Enter **Host address**, the Windows **TCP port**, and paste the complete Windows code. Select **Save settings**, then **Connect**. Allow time for authentication. Check that the Host lists Surface as ready and that the Client sees the Host arrangement. Never transfer the Host profile to the Client.
 
+The Client layout is read-only. Apply changes on the Host. With an unlocked Client, minimize the main window or leave it behind another application. Closing the main window requests exit. Verify fresh input after minimizing. If control stops, release held input, use the [emergency return and tray controls](TRAY.md) and check both peers before reconnecting. A lost route and a lost heartbeat require different checks. See [Support](SUPPORT.md).
+
 ## 4 • Add a Mac
 
-The private release supplies [source and native build instructions](BUILD.md). Use an authorized, locally verified app from the Apple Silicon build process. After successful signing checks and self-test, extract the generated ZIP, place **DeskBridge Mac.app** in a stable Applications location and open it under the intended account. Stop if macOS blocks it. No security overrides.
-
-Open the menu-bar icon → **Host and Mac pairing…**. Fill **Host Address**, **TCP Port** and **Mac Pairing Code** from the Mac row. Select **Save and Connect**. The menu also offers **Connect** when disconnected. **Permissions…** reports status. In System Settings → Privacy & Security, approve Accessibility for controlled input and screen capture for screenshots only if wanted. Allow Local Network and pasteboard access if prompted for those features. Verify per account. Input Monitoring and Full Disk Access are unnecessary. Keep the same app identity and Keychain. Use **Start at login** separately per account if desired.
+Follow [Mac source download, build, signature checks, permissions and pairing](MAC.md). The named 237 ZIP contains source only. An approved Apple Silicon environment is required.
 
 ## 5 • Add an Android controller
 
-Keep a working pairing. There is no release APK here. For a separate evaluation build, follow [Build and test](BUILD.md), use Android Studio to install the debug variant on an authorized device, and expect a separate profile. Do not uninstall the existing app. Open DeskBridge and grant local network access where requested.
-
-On Windows turn on **Enable DeskBridge Mobile**, save and connect. While sharing is active use **Pair Mobile Device**. On the phone open **Pairing → Scan QR Code**, allow camera for scanning and scan the displayed invitation. Verify the request on the Host and select **Approve device** only for the intended phone. Cancel an unexpected request. Invitations are single-use and last up to two minutes. Successful pairing starts connection and the stored pairing is used next time. An existing different mobile identity can prevent enrollment. Only the owner should deliberately revoke the prior phone before authorizing a replacement.
-
-For manual entry use **Pairing**, Host hostname or private IPv4, **Mobile TCP port** and **Mobile pairing code**, then **Save and Connect**. Check Host approval prompts. Use **Retry** for a saved connection. Pairing alone grants no pool access.
+Follow [Android APK verification, installation and pairing](ANDROID.md). Use **DeskBridge-Android-24003.zip**. For new pairings enable Mobile on Windows, save, connect and choose **Pair Mobile Device**. In Android **Pairing → Scan QR Code**, compare IDs and approve on the Host. Preserve an existing healthy pairing.
 
 ## 6 • Verify the desk
 

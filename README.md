@@ -2,7 +2,7 @@
 
 **One keyboard and mouse across a Windows desk and a Mac.** Move through a display edge, paste text or an image, collect screenshots, or exchange files over a trusted local network. A paired Android phone can drive the same desk.
 
-[Windows x64 download](https://github.com/alexarroyo82/deskbridge-windows-personal/releases/tag/v2.4.0-portfolio.rc14) · [First setup](docs/SETUP.md) · [QA case study](docs/CASE-STUDY.md) · [AI-Assisted Setup & Technical Support](docs/AI-SUPPORT/START-HERE.md)
+[Private downloads](https://github.com/alexarroyo82/deskbridge-windows-personal/releases/tag/v2.4.0-portfolio.rc14-review.2) · [First setup](docs/SETUP.md) · [QA case study](docs/CASE-STUDY.md) · [AI-Assisted Setup & Technical Support](docs/AI-SUPPORT/START-HERE.md)
 
 ![Windows Host in dark mode showing a Surface to the left of two local displays and a Mac above](docs/images/host-dark.png)
 
@@ -13,17 +13,22 @@
 | Application | Role | Review status |
 |---|---|---|
 | Windows 11 x64 | Host or Windows Client | One self-contained **2.4.0-portfolio.rc14** executable for both. Initial owner acceptance on two PCs. |
-| macOS 14+ on Apple Silicon | Menu-bar Client | Build 237 source. Previous 236 client retained privately. No verified app download. |
-| Android 12+ | Foreground controller and file participant | 2.4.0-mobilefiles.2 source. Signed owner APK withheld. |
+| macOS 14+ on Apple Silicon | Menu-bar Client | [Build 237 source kit](docs/MAC.md). Prior 236 reference. Native app download blocked. |
+| Android 12+ | Foreground controller and file participant | [Signed 2.4.0-mobilefiles.2 APK](docs/ANDROID.md) with notices, code 24003. |
 | iOS | Unsupported | No build. |
 
-Start with the **Host** on a trusted private network. Extract the release ZIP, run DeskBridge normally, select Host and connect. Plan a secure way to copy the long pairing code **before** setting up the second PC. Use the very same executable there in Client mode. Arrange the connected displays on the Host and apply the layout. File access needs its own approval.
+## Set up your first desk
+
+1. [Install the Windows Host](docs/SETUP.md) from **DeskBridge-RC14-Windows-x64.zip**. Verify it, identify the local monitors, save and connect on your private LAN.
+2. Prepare a secure way to copy the correct long pairing code. Use the Host's Copy controls or the phone invitation. Keep secrets out of support messages.
+3. Add one destination at a time. [Use the same EXE on a Windows Client](docs/SETUP.md), [build the Mac Client from DeskBridge-Mac-237-SOURCE.zip](docs/MAC.md) or [install the signed controller from DeskBridge-Android-24003.zip](docs/ANDROID.md).
+4. Connect, confirm the individual peer and arrange the desktop tiles on the Host. Apply the layout. Check pointer crossing, typing, release and return. Test Android in the foreground. File access requires separate approval.
 
 ## Why this project matters
 
-The owner built a daily workflow around several physical computers, then directed a separate portfolio-readiness effort. The owner defined requirements and safety boundaries, commissioned independent review, tested on real devices and made release decisions. Coding agents assisted with implementation, investigation, tests and documentation.
+On November 5, 2026 the owner asked for two Windows computers to share a keyboard, mouse and clipboard. By the next morning the owner was testing the first working build. The [development record](docs/HISTORY.md) follows 18 documented feedback dates through Mac and Android expansion, failed trials, recovery, and the later private portfolio review. The owner defined requirements and safety boundaries, commissioned independent review, tested on real devices and made release decisions. Coding agents assisted with implementation, investigation, tests and documentation.
 
-A candidate passed automated checks yet crossed onto the Surface only about once in 50 attempts in use. Later, keeping the connection alive still left input stuck behind a minimized window. The [engineering timeline](docs/CASE-STUDY.md) shows why the owner rejected the first result and required **fresh input on the original authenticated session** for the second.
+A candidate passed automated checks yet crossed onto the Surface only about once in 50 attempts in use. Later, keeping the connection alive still left input stuck behind a minimized window. The [engineering case study](docs/CASE-STUDY.md) shows why the owner rejected the first result and required **fresh input on the original authenticated session** for the second.
 
 ## Inside the project
 
