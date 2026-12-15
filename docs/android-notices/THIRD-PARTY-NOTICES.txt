@@ -1,9 +1,8 @@
 DeskBridge Android 2.4.0-mobilefiles.2 (24003)
-Private evaluation | Third-party licenses and attributions
+Third-party licenses and attributions
 
-DeskBridge is proprietary. The third-party components retain their own terms.
-Keep this notice alongside the unchanged APK. No right to redistribute the
-DeskBridge application is granted. Third-party license rights remain intact.
+DeskBridge is licensed under MIT. Retain LICENSE and this notice with the APK.
+Third-party components keep their own terms.
 
 Scope and provenance
 --------------------

@@ -4,8 +4,8 @@
 
 ## Get the signed app
 
-1. Sign into the [private review release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2). Download **DeskBridge-Android-24003.zip** and **SHA256SUMS-Cross-Platform.txt**. Use the named asset. The automatic source ZIP does not contain the APK. On Windows open Terminal in the download folder, select PowerShell and run `Get-FileHash .\DeskBridge-Android-24003.zip`. Compare every digit to the entry for that name. Stop on a mismatch.
-2. Extract All. Keep the notices with the app. In the extracted folder compare `Get-FileHash .\DeskBridge-Mobile.apk` against the APK digest below and the release page. A checksum detects differences. Trust depends on obtaining the reference through an authenticated channel. Confirm the expected certificate separately with the owner if the origin is uncertain.
+1. Open the [cross-platform release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2). Download **DeskBridge-Android-24003.zip** and **SHA256SUMS-Cross-Platform.txt**. Use the named asset. The automatic source ZIP does not contain the APK. On Windows open Terminal in the download folder, select PowerShell and run `Get-FileHash .\DeskBridge-Android-24003.zip`. Compare every digit to the entry for that name. Stop on a mismatch.
+2. Extract All. Keep the notices with the app. In the extracted folder compare `Get-FileHash .\DeskBridge-Mobile.apk` against the APK digest below and the release page. A checksum detects differences. Trust depends on obtaining the reference through an authenticated channel. Stop if the app origin or signer is uncertain.
 3. The preserved APK passed signature verification before publication. With Android SDK Build Tools available, run `apksigner verify --verbose --print-certs DeskBridge-Mobile.apk` and check success, one signer and the SHA-256 certificate digest. Reject any mismatch. The certificate is a personal signing identity, without Play Store endorsement.
 
 | Check | Expected |

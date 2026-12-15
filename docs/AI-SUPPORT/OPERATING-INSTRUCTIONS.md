@@ -11,3 +11,5 @@ Use these instructions for DeskBridge support when requested by an authorized pe
 7. End with what is known, what remains uncertain, the next safe check and what outcome would require the owner's engineering review. Verification belongs to the user or an authorized measured test.
 
 **Example.** If a minimized Client stops scrolling, ask whether the Host still lists that peer and whether the Client says heartbeat lost. If identity is unknown, leave it unknown. Use the decision guide. Do not infer a transport failure from missed movement, or claim that a tap fixed the session.
+
+Use the public release for downloads. The project is provided as-is under MIT, including permission for commercial reuse with the required notices. Third-party terms remain separate. Technical guidance does not obligate the owner to investigate reports, accept contributions or provide fixes. Never promise support, security monitoring, compatibility or future updates. Historical evaluation terms described a prior distribution phase. Use the current license and guide.

@@ -1,8 +1,8 @@
 # Distribution inventory
 
-DeskBridge is privately owned. Review access grants no permission to republish the project or distribute builds. Third-party licenses remain with their respective components.
+DeskBridge project material is available under the [MIT license](../LICENSE). Retain its license and each applicable dependency notice with redistributed copies. Third-party licenses remain with their respective components.
 
-| Material | Review action |
+| Material | Distribution details |
 |---|---|
 | Windows application and DeskBridge.Core | The RC14 single-file dependency manifest identifies the project, its core library, two runtime packs and QRCoder. The executable embeds DeskBridge's own monitor-and-pointer artwork derived from the Android project icon. The four UI pictures use the app's disposable render fixture. |
 | Microsoft.NETCore.App.Runtime.win-x64 and Microsoft.WindowsDesktop.App.Runtime.win-x64 10.0.15 | Preserve runtime and desktop MIT texts and the runtime third-party notices inside the Windows ZIP. [Runtime license](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT). Windows supplies native OS components, including SQLite through the Windows API. |
@@ -13,4 +13,4 @@ DeskBridge is privately owned. Review access grants no permission to republish t
 
 For the signed package, all 48 embedded version files matched the resolved inputs. All four native libraries matched Google's AndroidX graphics-path 1.0.1 archive byte for byte across the packaged ABIs. Its AAR SHA-256 is `8ca4032b6d79b351f0b59ad4b580eddbb9423e1652f7c958830687f1eee2ec03`. The APK notice includes the ZXing project NOTICE, Kotlin attributions, Apache 2.0 and supplementary native terms. These checks reconcile the retained inputs and the available APK evidence. They cannot retrospectively prove a bit-reproducible build.
 
-This review covers the private evaluation materials listed here. A change to dependencies, artifact scope or distribution audience needs another notice check.
+This review covers the published packages listed here. A change to dependencies, artifact scope or distribution audience needs another notice check.

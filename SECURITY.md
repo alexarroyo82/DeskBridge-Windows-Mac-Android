@@ -1,10 +1,10 @@
 # Trust, data and safe evaluation
 
-This private application can send input and transfer sensitive content. Evaluate on authorized devices with non-sensitive samples. Check hashes against a trusted record before launching an unsigned build. A matching checksum detects a changed download. It cannot independently authenticate a compromised distribution channel.
+This application can send input and transfer sensitive content. Evaluate on authorized devices with non-sensitive samples. Check hashes against a trusted record before launching an unsigned build. A matching checksum detects a changed download. It cannot independently authenticate a compromised distribution channel.
 
-## Mac private evaluation
+## Mac distribution
 
-The [Mac 236 app](docs/MAC.md) is ad-hoc signed. The signature seals its contents without an Apple-verified publisher. It passed strict integrity checks and failed default distribution assessment. Confirm the expected hash through a trusted channel. Use only authorized private evaluation systems where local policy permits this kind of app. Never disable Gatekeeper, strip quarantine, grant unrelated permissions or override a malware or damage warning. Require Developer ID signing and notarization for environments that need those assurances.
+The [Mac 236 app](docs/MAC.md) is ad-hoc signed. The signature seals its contents without an Apple-verified publisher. It passed strict integrity checks and failed default distribution assessment. Confirm the expected hash through a trusted channel. Use only authorized devices where local policy permits this kind of app. Never disable Gatekeeper, strip quarantine, grant unrelated permissions or override a malware or damage warning. Require Developer ID signing and notarization for environments that need those assurances.
 
 ## Boundaries
 
@@ -26,8 +26,8 @@ The [Mac 236 app](docs/MAC.md) is ad-hoc signed. The signature seals its content
 | macOS | Account Keychain service `DeskBridgeMac2` and `~/Library/Application Support/DeskBridgeMac2`. Match app and account. |
 | Android | App-private no-backup `mobile-pairing.enc` with Android Keystore protection. Document access follows picker grants. Independently saved downloads remain with their selected provider. |
 
-For suspected exposure stop sharing, revoke affected access and use the corresponding pairing controls with the owner. Do not post secrets, diagnostics or proofs in issues. Contact the project owner privately with platform, version, impact and sanitized steps. A sensitive snapshot needs separate explicit authorization.
+For suspected exposure stop sharing, revoke affected access and use the corresponding pairing controls with the owner. Do not post secrets, diagnostics or proofs in issues. Do not post personal data publicly or assume a private support channel is available. A sensitive snapshot needs separate explicit authorization.
 
-## Review access
+## Scope and updates
 
-This repository is private and personally owned. An invitation is a **write-access decision** under [GitHub's personal repository permissions](https://docs.github.com/en/account-and-profile/reference/permission-levels-for-a-personal-account-repository). Branch rules cannot make someone a read-only collaborator. After separate owner approval, verify the person's account, review Settings → Collaborators → Add people, confirm scope before sending, and remove access when review ends. For read-only evaluation, prefer a separately approved sanitized offline bundle or a repository with an appropriate read role. Do not share an account or token.
+DeskBridge is provided as-is. Authenticated local connections still accept network traffic and can control input or exchange sensitive content. DeskBridge has no formal security certification. Undiscovered defects are possible. There is no guaranteed response time, monitoring, patch schedule or support commitment. Verify the download and evaluate the risks before granting remote control. The [MIT license](LICENSE) permits redistribution of project material. It does not authorize connecting to someone else's devices.

@@ -1,8 +1,8 @@
-# DeskBridge • private cross-platform review
+# DeskBridge • cross-platform release
 
 **Verified release reference • 2.4.0-portfolio.rc14**. The owner reported initial Windows acceptance after the original trial was sealed. This supersedes the trial's pending physical status only for that observation. No binaries were rebuilt for publication.
 
-[Private release and downloads](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2) · [Setup and rollback](SETUP.md)
+[Release and downloads](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2) · [Setup and rollback](SETUP.md)
 
 ## Chain of custody
 
@@ -15,7 +15,7 @@
 | Original owner ZIP, retained privately | `916d8390c8e225d78fd74bf36f5feeae2f5223b37a0a69361ae8b8e4a5cb97d0` |
 | RC9 fallback ZIP, retained privately | `516771ed58aa3171d0558f7eb6e38e9de589e75062451fa0e300c30cd796d10f` |
 
-All 28 locally referenced qualification receipts matched the retained SHA-256 manifest. The private evaluation ZIP repackages the original executable with notices and reviewer instructions. Its ZIP hash differs. Use **SHA256SUMS.txt** with the release assets. The publication tag identifies the curated import. Its Windows subtree can be compared with `git rev-parse HEAD:windows`. The engineering tar hash includes the original commit metadata. Rebuilding from the import can change embedded revision metadata.
+All 28 locally referenced qualification receipts matched the retained SHA-256 manifest. The Windows ZIP repackages the original executable with notices and setup instructions. Its ZIP hash differs. For the cross-platform downloads use **SHA256SUMS-Cross-Platform.txt**. The Windows archive release also has **SHA256SUMS.txt**. The publication tag identifies the curated import. Its Windows subtree can be compared with `git rev-parse HEAD:windows`. The engineering tar hash includes the original commit metadata. Rebuilding from the import can change embedded revision metadata.
 
 ## Evidence ledger
 
@@ -33,28 +33,28 @@ These are separate test scopes. Do not sum counts into a coverage metric. See `W
 
 ## Platform evidence and download map
 
-The **review.2** tag identifies the original cross-platform snapshot. The December 15 update adds the recovered Mac app and refreshed references to that same release. Older package instructions reflect the original cut. All three platform source trees and the Windows executable are unchanged from publication `7446815cdfc8a89c5435bbc9348c540a99a4018d`. No Windows, Android or Mac application was rebuilt for this edition. Use **SHA256SUMS-Cross-Platform.txt** for the full release inventory. The original tag, its source archives, embedded documents, SHA256SUMS.txt and earlier support downloads preserve the earlier snapshot. Use the current main-branch guides or the Cross-Platform support edition for the recovered app. The app hashes below are independent of ZIP compression.
+The original two Git tags preserve the prior review snapshots. Use the current main branch for the public documentation and license. Download named assets from the cross-platform release. SHA256SUMS-Cross-Platform.txt lists the package digests. New archives include the MIT text. Previously recorded application digests are unchanged. For the Mac ZIP the license is outside the signed bundle. The original extracted app passed native offline tests. The repack check compared every bundle file and mode without a fresh native launch.
 
 | Named asset | What it contains | Instructions |
 |---|---|---|
 | DeskBridge-RC14-Windows-x64.zip | One accepted Windows executable, both roles, notices and guides | [Setup](SETUP.md) |
 | DeskBridge-Android-24003.zip | Original signed APK and runtime notices | [Android](ANDROID.md) |
-| DeskBridge-Mac-2.3.0-236-arm64-private.zip | Original menu-bar Client for Apple Silicon macOS 14+, ad-hoc signed and unnotarized | [Installation and first launch](MAC.md) |
+| DeskBridge-Mac-2.3.0-236-arm64.zip | Original menu-bar Client for Apple Silicon macOS 14+, ad-hoc signed and unnotarized | [Installation and first launch](MAC.md) |
 | DeskBridge-Mac-237-SOURCE.zip | All 14 Mac source, build and test files. Requires an Apple Silicon build. | [Mac](MAC.md) |
 | DeskBridge-Cross-Platform-Support.md and DeskBridge-Cross-Platform-Support.zip | Single reference and illustrated folder from this same revision | [AI support](AI-SUPPORT/START-HERE.md) |
 
-### Mac • recovered private app, December 15, 2026
+### Mac • recovered app, December 15, 2026
 
 | Check | Result |
 |---|---|
 | Running app | Two user sessions reported the same application executable under /Applications. Launch Services registration and the executable file identity were corroborated for the accessible account. Both original processes remained running. |
 | Identity | DeskBridge Mac.app · local.deskbridge.mac2 · 2.3.0 build 236 · arm64 only. Mach-O and plist both specify macOS 14.0 minimum. Executable file dated Nov 23, 2026. |
-| ZIP SHA-256 | `5128ca72194022ec7862ab923b11aaa649d461bb119651bd1935c3a67efcd3e3` |
+| ZIP SHA-256 | `1a74a0411deeb054b2d9d3a472f5d61bc39986efe4fab6c5d122050d9db770a1` |
 | Executable SHA-256 | `c331901b0b29929f016b1095d02a722aed5f2351c058f4359bfb7b5a633cb5d0` |
 | Signature | Original ad-hoc signature, CDHash `8b7fad3a723276acbe39a13e51c6675c7660c915`, no team or embedded entitlements. No available Developer ID Application identity in the authorized build context. |
 | Packaging | A metadata-preserving copy was staged separately. The archive allowlist includes only the executable, Info.plist and CodeResources. Private per-machine attributes and account state are excluded. All three files and their modes matched the installation after extraction. |
 | Native checks | On Apple Silicon macOS 27.2.1 with Xcode 27.2, plist lint, strict deep signature verification and offline self-test passed on the staged bundle and again after native extraction. Covered pairing validation, frame and PNG vectors, key mapping, session eligibility, file publication, collision, digest, cancellation, retirement and upload negotiation. |
-| Distribution | Gatekeeper enabled. `spctl` rejected automatic execution approval (3). `syspolicy_check distribution` failed (70), reporting ad-hoc signing and no stapled notarization ticket. No notarization workflow applied. Private evaluation only where per-app approval is permitted. No downloaded Finder launch or new account permission changes tested. |
+| Distribution | Gatekeeper enabled. `spctl` rejected automatic execution approval (3). `syspolicy_check distribution` failed (70), reporting ad-hoc signing and no stapled notarization ticket. No notarization workflow applied. Launch only where local policy permits per-app approval. No downloaded Finder launch or new account permission changes tested. |
 | Windows RC14 | Build 236 and the current tree use identical protocol vectors. Native vectors passed. The retained 236 and 237 sources share wire, file and input implementations. Host protocol fixtures and prior owner use support compatibility. No fresh authenticated RC14-to-236 hardware test or proof of every GUI workflow. |
 
 **Source distinction.** The published app is the original installed executable, without a rebuild or re-signing. Its plist matches the retained 236 source. These checks establish artifact identity, without claiming a reproducible binary build.
@@ -71,4 +71,4 @@ The **review.2** tag identifies the original cross-platform snapshot. The Decemb
 
 The earlier mobilefiles.2 qualification retained failures too. A concurrent desktop consent test exposed conflicting temporary settings writes. Two corrected runs including reload passed after serialized Host updates. A separate mobile test parked the controller before a grant observation. The fixture added a handshake and retained the retirement checks. Keep transfers foregrounded and verify the destination after interruptions. A document provider crash during publication can leave a partial copy.
 
-The publication checks used local artifacts. Hosted Actions remain disabled. Review access is private and does not grant onward distribution rights.
+The publication checks used local artifacts. Hosted Actions remain disabled. See [license scope](../COPYRIGHT.md) for redistribution.
