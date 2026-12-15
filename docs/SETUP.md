@@ -5,7 +5,7 @@
 ## 1 • Set up Windows Host
 
 1. Use an unlocked Windows PC and an intended peer on the same trusted private physical Ethernet or Wi-Fi network. Pick the Windows 11 x64 PC with the keyboard and mouse as Host. For an existing installation, first read **Safe switch** below.
-2. Sign into GitHub with approved access. In the [RC14 review.2 release](https://github.com/alexarroyo82/deskbridge-windows-personal/releases/tag/v2.4.0-portfolio.rc14-review.2) download **DeskBridge-RC14-Windows-x64.zip** and **SHA256SUMS.txt**. The automatic source archives contain no runnable Windows release. Compare SHA-256 before use. Windows PowerShell in the download folder can show it with `Get-FileHash .\DeskBridge-RC14-Windows-x64.zip`. Stop on any mismatch.
+2. Sign into GitHub with approved access. In the [RC14 review.2 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2) download **DeskBridge-RC14-Windows-x64.zip** and **SHA256SUMS-Cross-Platform.txt**. The automatic source archives contain no runnable Windows release. Compare SHA-256 before use. Windows PowerShell in the download folder can show it with `Get-FileHash .\DeskBridge-RC14-Windows-x64.zip`. Stop on any mismatch.
 3. Use **Extract All** into a stable new local folder. Keep the notices. Check `Get-FileHash .\DeskBridge.exe` inside that folder against the [release record](RELEASE.md). This is unsigned software. Verify provenance before running. Respect system warnings and policy. No administrator launch, service, installer or separate .NET download is needed.
 4. Run **DeskBridge.exe** once. Choose **Pairing**, select **Host** in Mode and review **TCP port**. The Host address field is for the Client. In Windows Settings → Network & internet → the active network's properties find the physical adapter's **IPv4 address**. Use that address or a local hostname resolving to it. Exclude public addresses, VPNs, virtual adapters and URL prefixes.
 5. Choose **Displays → Identify**. Compare the numbered physical screens with the actual desk. Windows owns their physical coordinates. Arrange remote displays in DeskBridge once discovered. Select **Save settings**. Use **Apply layout** for layout changes.
@@ -30,7 +30,7 @@ The Client layout is read-only. Apply changes on the Host. With an unlocked Clie
 
 ## 4 • Add a Mac
 
-Follow [Mac source download, build, signature checks, permissions and pairing](MAC.md). The named 237 ZIP contains source only. An approved Apple Silicon environment is required.
+Use [the native Mac setup guide](MAC.md) with **DeskBridge-Mac-2.3.0-236-arm64-private.zip**. Build 236 requires Apple Silicon, macOS 14+ and an environment that allows private ad-hoc apps. Check the digest and signing limits first. The 237 source kit is optional.
 
 ## 5 • Add an Android controller
 

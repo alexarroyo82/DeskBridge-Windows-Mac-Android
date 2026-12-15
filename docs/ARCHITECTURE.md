@@ -37,7 +37,7 @@ All Windows component names below are under [windows/src/DeskBridge](../windows/
 
 ### Other applications
 
-[macos/DeskBridgeMac](../macos/DeskBridgeMac) uses Swift, AppKit, Network, Security, CryptoKit, CoreGraphics and ScreenCaptureKit. `Client.swift` runs the status menu and session. `Wire.swift` handles protocol, `Native.swift` native interaction, `Storage.swift` account-local state and `PoolTransfer.swift` transfers. The menu differs between retained 236 and source 237.
+[macos/DeskBridgeMac](../macos/DeskBridgeMac) uses Swift, AppKit, Network, Security, CryptoKit, CoreGraphics and ScreenCaptureKit. `Client.swift` runs the status menu and session. `Wire.swift` handles protocol, `Native.swift` native interaction, `Storage.swift` account-local state and `PoolTransfer.swift` transfers. The recovered 236 bundle uses the existing session-aware Mac protocol. Source 237 adds a menu action for display identification.
 
 [Android source](../android/app/src/main/java/local/deskbridge/mobile) uses Kotlin, Jetpack Compose, coroutines, Android Keystore, the document picker and ZXing Core. Start at `MainActivity.kt`, `EnrollmentControl.kt`, `PairingStore.kt` and `PoolScreen.kt`. Foreground restrictions remain in force. The picker can suspend controller authority and retire active file credentials while preserving a bounded session opportunity. Returning from lock or a lost session requires renewed eligibility.
 

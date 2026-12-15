@@ -2,6 +2,10 @@
 
 This private application can send input and transfer sensitive content. Evaluate on authorized devices with non-sensitive samples. Check hashes against a trusted record before launching an unsigned build. A matching checksum detects a changed download. It cannot independently authenticate a compromised distribution channel.
 
+## Mac private evaluation
+
+The [Mac 236 app](docs/MAC.md) is ad-hoc signed. The signature seals its contents without an Apple-verified publisher. It passed strict integrity checks and failed default distribution assessment. Confirm the expected hash through a trusted channel. Use only authorized private evaluation systems where local policy permits this kind of app. Never disable Gatekeeper, strip quarantine, grant unrelated permissions or override a malware or damage warning. Require Developer ID signing and notarization for environments that need those assurances.
+
 ## Boundaries
 
 - **Network.** Use a trusted local network. The Host selects eligible physical Ethernet or Wi-Fi IPv4 bindings and checks private profile, effective firewall policy and peer route. Windows, Mac and enabled mobile control have separate endpoints. Enrollment and files can use temporary ports. No Internet exposure, public forwarding, tunnel or firewall bypass is part of setup. Network eligibility does not establish identity.

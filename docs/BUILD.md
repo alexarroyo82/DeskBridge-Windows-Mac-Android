@@ -25,6 +25,8 @@ The driver runs two explicit fixture entry points with synthetic data and dispos
 
 ## macOS
 
+The [downloadable Client](MAC.md) is the original app, build 236. The source build below produces 237, with a different menu and its own ad-hoc signature. No compiler is needed to use the 236 ZIP.
+
 On Apple Silicon, use Xcode command-line tools with Swift and the macOS SDK. The source targets macOS 14 or later. Run `cd macos && bash build.sh`. It compiles into a fresh local build directory, ad-hoc signs, verifies the signature, and runs the native self-test before writing an app ZIP. Use the resulting bundle for an approved trial with a separate macOS account. Existing client settings and Keychain entries belong to the account where they were created.
 
 ## Android

@@ -2,7 +2,7 @@
 
 **Verified release reference • 2.4.0-portfolio.rc14**. The owner reported initial Windows acceptance after the original trial was sealed. This supersedes the trial's pending physical status only for that observation. No binaries were rebuilt for publication.
 
-[Private release and downloads](https://github.com/alexarroyo82/deskbridge-windows-personal/releases/tag/v2.4.0-portfolio.rc14-review.2) · [Setup and rollback](SETUP.md)
+[Private release and downloads](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2) · [Setup and rollback](SETUP.md)
 
 ## Chain of custody
 
@@ -33,22 +33,34 @@ These are separate test scopes. Do not sum counts into a coverage metric. See `W
 
 ## Platform evidence and download map
 
-The **review.2** suffix identifies a documentation and packaging update. All three platform source trees and the Windows executable are unchanged from publication `7446815cdfc8a89c5435bbc9348c540a99a4018d`. No Windows, Android or Mac application was rebuilt for this edition. Use the private release's **SHA256SUMS.txt** for transport ZIPs and both support editions. The app hashes below are independent of ZIP compression.
+The **review.2** tag identifies the original cross-platform snapshot. The December 15 update adds the recovered Mac app and refreshed references to that same release. Older package instructions reflect the original cut. All three platform source trees and the Windows executable are unchanged from publication `7446815cdfc8a89c5435bbc9348c540a99a4018d`. No Windows, Android or Mac application was rebuilt for this edition. Use **SHA256SUMS-Cross-Platform.txt** for the full release inventory. The original tag, its source archives, embedded documents, SHA256SUMS.txt and earlier support downloads preserve the earlier snapshot. Use the current main-branch guides or the Cross-Platform support edition for the recovered app. The app hashes below are independent of ZIP compression.
 
 | Named asset | What it contains | Instructions |
 |---|---|---|
 | DeskBridge-RC14-Windows-x64.zip | One accepted Windows executable, both roles, notices and guides | [Setup](SETUP.md) |
 | DeskBridge-Android-24003.zip | Original signed APK and runtime notices | [Android](ANDROID.md) |
+| DeskBridge-Mac-2.3.0-236-arm64-private.zip | Original menu-bar Client for Apple Silicon macOS 14+, ad-hoc signed and unnotarized | [Installation and first launch](MAC.md) |
 | DeskBridge-Mac-237-SOURCE.zip | All 14 Mac source, build and test files. Requires an Apple Silicon build. | [Mac](MAC.md) |
-| DeskBridge-RC14-Support.md and DeskBridge-RC14-Support.zip | Single reference and illustrated folder from this same revision | [AI support](AI-SUPPORT/START-HERE.md) |
+| DeskBridge-Cross-Platform-Support.md and DeskBridge-Cross-Platform-Support.zip | Single reference and illustrated folder from this same revision | [AI support](AI-SUPPORT/START-HERE.md) |
 
-### Mac • native artifact blocked
+### Mac • recovered private app, December 15, 2026
+
+| Check | Result |
+|---|---|
+| Running app | Two user sessions reported the same application executable under /Applications. Launch Services registration and the executable file identity were corroborated for the accessible account. Both original processes remained running. |
+| Identity | DeskBridge Mac.app · local.deskbridge.mac2 · 2.3.0 build 236 · arm64 only. Mach-O and plist both specify macOS 14.0 minimum. Executable file dated Nov 23, 2026. |
+| ZIP SHA-256 | `5128ca72194022ec7862ab923b11aaa649d461bb119651bd1935c3a67efcd3e3` |
+| Executable SHA-256 | `c331901b0b29929f016b1095d02a722aed5f2351c058f4359bfb7b5a633cb5d0` |
+| Signature | Original ad-hoc signature, CDHash `8b7fad3a723276acbe39a13e51c6675c7660c915`, no team or embedded entitlements. No available Developer ID Application identity in the authorized build context. |
+| Packaging | A metadata-preserving copy was staged separately. The archive allowlist includes only the executable, Info.plist and CodeResources. Private per-machine attributes and account state are excluded. All three files and their modes matched the installation after extraction. |
+| Native checks | On Apple Silicon macOS 27.2.1 with Xcode 27.2, plist lint, strict deep signature verification and offline self-test passed on the staged bundle and again after native extraction. Covered pairing validation, frame and PNG vectors, key mapping, session eligibility, file publication, collision, digest, cancellation, retirement and upload negotiation. |
+| Distribution | Gatekeeper enabled. `spctl` rejected automatic execution approval (3). `syspolicy_check distribution` failed (70), reporting ad-hoc signing and no stapled notarization ticket. No notarization workflow applied. Private evaluation only where per-app approval is permitted. No downloaded Finder launch or new account permission changes tested. |
+| Windows RC14 | Build 236 and the current tree use identical protocol vectors. Native vectors passed. The retained 236 and 237 sources share wire, file and input implementations. Host protocol fixtures and prior owner use support compatibility. No fresh authenticated RC14-to-236 hardware test or proof of every GUI workflow. |
+
+**Source distinction.** The published app is the original installed executable, without a rebuild or re-signing. Its plist matches the retained 236 source. These checks establish artifact identity, without claiming a reproducible binary build.
 
 - **Latest source.** 2.3.0 build 237, engineering commit `cd635c2fdb72cdad9f038dbec0ba893dae584f62` on Dec 9, 2026. Git subtree `25206cb43b9e36d13b677c0187ebe9cfbbff2d76`. Relative to 236, only the menu client, plist and build script changed. The new Identify action uses the Host protocol. Target arm64, macOS 14+. No Intel claim.
-- **Prior reference.** Build 236 source kit dated Nov 23, SHA-256 `d0011bc194d27332b9cd276e2e8efdad73eec34721bcdcb24b0ff769f93e3c87`. All 14 tracked files agree with the Dec 8 baseline `c3db7a61febb6439a06c7d06b2c4663f4a99c4f6`, Mac tree `d252cbfdb6600a835922bf184f77940986a6af89`. These identifiers describe source. Native app hash, build date, signer and exact installed build remain unverified.
-- **Native evidence.** The owner reported a built, running 2.0 client, a later 2.3.0 compilation and signing success followed by failed self-tests, and subsequently working 2.3.0 three-desktop transfers. Continued Mac operation was reported during Windows portfolio work. Prior handoffs identify 236 as the working reference. No exact passing 236 or 237 bundle receipt ties that usage to a signed binary. Neither the earlier directory error nor the build 235 process kill and log error qualifies as a pass.
-- **Recovery search.** No complete native Mach-O application or verified installable archive in the retained project builds, downloads and release evidence. Six app-shaped directories were five packaging fixtures with shell substitutes and one missing an executable. No approved Apple Silicon builder here. The local script uses ad-hoc signing with identifier `local.deskbridge.mac2`. A distributable signed, Gatekeeper-assessed app would require independent native verification and a suitable distribution identity and notarization workflow. No native acceptance of 237 is implied.
-- **Interoperability.** The Mac wire and file paths remain at the prior protocol, with Identify support in RC14. Check menu, permissions, keyboard, scrolling, files, clipboard, screenshots, disconnect, quit and account transitions with the [native guide](MAC.md). Surrogates cannot establish those results.
+- **Prior reference.** Build 236 source kit dated Nov 23, SHA-256 `d0011bc194d27332b9cd276e2e8efdad73eec34721bcdcb24b0ff769f93e3c87`. All 14 tracked files agree with the Dec 8 baseline `c3db7a61febb6439a06c7d06b2c4663f4a99c4f6`, Mac tree `d252cbfdb6600a835922bf184f77940986a6af89`. These identifiers describe source. The earlier build 235 kill remains unexplained. Its failure does not count as a pass for either build.
 
 ### Android • signed controller available
 
