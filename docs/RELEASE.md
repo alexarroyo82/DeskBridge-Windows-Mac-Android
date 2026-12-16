@@ -1,10 +1,32 @@
-# DeskBridge • cross-platform release
+# DeskBridge releases
 
-**Verified release reference • 2.4.0-portfolio.rc14**. The owner reported initial Windows acceptance after the original trial was sealed. This supersedes the trial's pending physical status only for that observation. No binaries were rebuilt for publication.
+## Windows RC15 · December 16, 2026
 
-[Release and downloads](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2) · [Setup and rollback](SETUP.md)
+[Download Windows x64](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc15/DeskBridge-RC15-Windows-x64.zip) · [SHA-256 list](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc15/SHA256SUMS-RC15.txt) · [Setup and rollback](SETUP.md) · [Release notes](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc15)
 
-## Chain of custody
+Use the same unsigned `DeskBridge.exe` for Host and Client on Windows 11 x64. The owner tested this executable on physical hardware, reported significantly improved screenshot paste reliability and approved publication. The public ZIP includes updated guides and notices. Its executable matches the owner trial byte for byte.
+
+| Release identity | Value |
+|---|---|
+| Product version | `2.4.0-portfolio.rc15` |
+| Application source | [a383ef2](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/commit/a383ef21c55d510c4fdfe746ab9dd10316fc287b) |
+| Windows source tree | `a39a39eb44f408c7fe44f69139edf77ec71a8b23` |
+| DeskBridge.exe SHA-256 | `209ac08b741ae6aeda1f5b636d434aaae436c3ca8abf355d823eef53936c8fc5` |
+
+### Changelog
+
+- **Paste initiation.** A slow Surface display update could delay the focus request until it expired. The Host now requests focus before sending that batch's waiting display update. The receiver still checks freshness and focus. A physical middle click and a mouse utility's keyboard chord can both request paste. The field recorder does not identify every missed click.
+- **Screen crossings.** After the Host records all commands issued, moving to another screen allows the original batch to finish cleanup. Earlier crossings still cancel unfinished delivery. Auto-clear requires a completed result. Check the receiving app before retrying because dispatch alone cannot confirm acceptance.
+
+The isolated Windows run passed 109 self-checks, 10 batch recovery cases, 13 input expiry checks, 33 clipboard pipeline cases and 39 three-device cases. Tests used synthetic input, clipboard and focus adapters, authenticated loopback sessions and a Mac protocol surrogate. The two targeted regressions first failed with RC14 logic, including a controlled 350 ms presentation delay. The initial sandboxed fixture timed out during connection setup. No change to safety deadlines or automatic replay policy was needed.
+
+## Windows RC14 · rollback
+
+[Previous Windows download and checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14) · [Setup and rollback](SETUP.md)
+
+The following evidence describes the original RC14 qualification. The owner later reported initial physical acceptance on Windows.
+
+## RC14 chain of custody
 
 | Evidence | Identifier |
 |---|---|
@@ -15,9 +37,9 @@
 | Original owner ZIP, retained privately | `916d8390c8e225d78fd74bf36f5feeae2f5223b37a0a69361ae8b8e4a5cb97d0` |
 | RC9 fallback ZIP, retained privately | `516771ed58aa3171d0558f7eb6e38e9de589e75062451fa0e300c30cd796d10f` |
 
-All 28 locally referenced qualification receipts matched the retained SHA-256 manifest. The Windows ZIP repackages the original executable with notices and setup instructions. Its ZIP hash differs. For the cross-platform downloads use **SHA256SUMS-Cross-Platform.txt**. The Windows archive release also has **SHA256SUMS.txt**. The publication tag identifies the curated import. Its Windows subtree can be compared with `git rev-parse HEAD:windows`. The engineering tar hash includes the original commit metadata. Rebuilding from the import can change embedded revision metadata.
+All 28 locally referenced qualification receipts matched the retained SHA-256 manifest. The RC14 ZIP repackages the original executable with notices and setup instructions. Its ZIP hash differs. For the cross-platform downloads use **SHA256SUMS-Cross-Platform.txt**. The Windows archive release also has **SHA256SUMS.txt**. The publication tag identifies the curated import. Its Windows subtree can be compared with `git rev-parse HEAD:windows`. The engineering tar hash includes the original commit metadata. Rebuilding from the import can change embedded revision metadata.
 
-## Evidence ledger
+## RC14 evidence ledger
 
 | Evidence class | Result | Scope |
 |---|---|---|
@@ -33,15 +55,15 @@ These are separate test scopes. Do not sum counts into a coverage metric. See `W
 
 ## Platform evidence and download map
 
-The original two Git tags preserve the prior review snapshots. Use the current main branch for the public documentation and license. Download named assets from the cross-platform release. SHA256SUMS-Cross-Platform.txt lists the package digests. New archives include the MIT text. Previously recorded application digests are unchanged. For the Mac ZIP the license is outside the signed bundle. The original extracted app passed native offline tests. The repack check compared every bundle file and mode without a fresh native launch.
+Use [RC15](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc15) for Windows and the current support guides. The [Mac and Android release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2) retains the existing packages and [their checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/SHA256SUMS-Cross-Platform.txt). Its Windows download and bundled guides are historical RC14 copies. For the Mac ZIP the license is outside the signed bundle. The original extracted app passed native offline tests. The repack check compared every bundle file and mode without a fresh native launch.
 
 | Named asset | What it contains | Instructions |
 |---|---|---|
-| DeskBridge-RC14-Windows-x64.zip | One accepted Windows executable, both roles, notices and guides | [Setup](SETUP.md) |
+| [DeskBridge-RC15-Windows-x64.zip](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc15/DeskBridge-RC15-Windows-x64.zip) | RC15 for both Windows roles, notices and guides | [Setup](SETUP.md) |
 | DeskBridge-Android-24003.zip | Original signed APK and runtime notices | [Android](ANDROID.md) |
 | DeskBridge-Mac-2.3.0-236-arm64.zip | Original menu-bar Client for Apple Silicon macOS 14+, ad-hoc signed and unnotarized | [Installation and first launch](MAC.md) |
 | DeskBridge-Mac-237-SOURCE.zip | All 14 Mac source, build and test files. Requires an Apple Silicon build. | [Mac](MAC.md) |
-| DeskBridge-Cross-Platform-Support.md and DeskBridge-Cross-Platform-Support.zip | Single reference and illustrated folder from this same revision | [AI support](AI-SUPPORT/START-HERE.md) |
+| DeskBridge-RC15-Support.md and DeskBridge-RC15-Support.zip | Single reference and illustrated folder from this same revision | [AI support](AI-SUPPORT/START-HERE.md) |
 
 ### Mac • recovered app, December 15, 2026
 

@@ -8,7 +8,7 @@ from urllib.parse import unquote
 
 root = Path(__file__).resolve().parents[1]
 expected = {
-    "windows": "e84f62f3f6277265ebb4aba5ce94e696c4d0ba78",
+    "windows": "a39a39eb44f408c7fe44f69139edf77ec71a8b23",
     "macos": "25206cb43b9e36d13b677c0187ebe9cfbbff2d76",
     "android": "f712090697e829a58cad8b2ab5c8adbcdbb2c7f4",
     "tests": "db2312821c2bd07948604c0e2e6d7fac9adeb200",
@@ -42,10 +42,10 @@ for name in git("ls-files").splitlines():
         target = (page.parent / unquote(destination.split("#")[0])).resolve()
         require(target.is_relative_to(root) and target.exists(), f"{name} missing {destination}")
         links += 1
-print(f"RC14 source trees and wrapper match. {links} local links verified.")
+print(f"RC15 source trees and wrapper match. {links} local links verified.")
 if "--windows" in sys.argv:
     exe = root / ".phase1/publish/DeskBridge.exe"
     require(sha256(exe.read_bytes()).hexdigest() ==
-            "a1d17fb100555ada8f0149d900818d93cdc26ac631976fd63be81ca90896236a",
-            "Expected the original evaluation executable")
+            "209ac08b741ae6aeda1f5b636d434aaae436c3ca8abf355d823eef53936c8fc5",
+            "Expected the published RC15 executable")
     subprocess.run([sys.executable, "tests/windows_smoke.py"], cwd=root, check=True)
