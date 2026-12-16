@@ -787,9 +787,9 @@ internal sealed partial class HostEngine : IDisposable
             if(image.State!="Captured"||!vault.Has(image.Id))vault.SaveImage(image,png,budget,known);
         });
     }
-    private void FinishCapture(ScreenshotEntry entry,byte[] png)
+    private void FinishCapture(ScreenshotEntry entry,byte[] png,PeerConnection? cachedSource=null)
     {
-        if(collection.Complete(entry.Id,png)){_=Save();Publish();PublishCapture(entry,png);}
+        if(collection.Complete(entry.Id,png)){_=Save();Publish();PublishCapture(entry,png,cachedSource);}
     }
     private void FailCapture(ScreenshotEntry entry,string error)
     {
@@ -824,7 +824,10 @@ internal sealed partial class HostEngine : IDisposable
             if(!Current())return;
             await PersistImage(entry,png);
             if(!Current())return;
-            FinishCapture(entry,png);s.Send(new(){Kind="collection-ack",Id=entry.Id,Code=1});
+            // Windows captures are saved in the Client vault before upload.
+            // Skip only the unsolicited echo to that exact source connection.
+            FinishCapture(entry,png,s==Surface?connection:null);
+            s.Send(new(){Kind="collection-ack",Id=entry.Id,Code=1});
         }catch(Exception e){
             if(Current()){FailCapture(entry,Error(e));s.Send(new(){Kind="collection-ack",Id=entry.Id,Code=0});}
         }finally{
@@ -836,10 +839,11 @@ internal sealed partial class HostEngine : IDisposable
                 s.Send(new(){Kind="collection-query",Id=entry.Id,Revision=entry.Sequence,Text=epoch});
         }
     }
-    private void PublishCapture(ScreenshotEntry entry,byte[] png)
+    private void PublishCapture(ScreenshotEntry entry,byte[] png,PeerConnection? cachedSource)
     {
         if(State.UseScreenshots&&State.LastCaptureSequence==entry.Sequence&&entry.Sequence>manualMirrorThrough&&!Busy){long generation=capturePublicationEpoch;_=MirrorCapture(entry,png,generation);}
-        foreach(var s in Sessions.Where(s=>s.Available))_=SendStored(s,entry,lifetime.Token);
+        // Explicit staging and copy requests still transfer and require an ACK.
+        foreach(var s in Sessions.Where(s=>s.Available&&s.Connection!=cachedSource))_=SendStored(s,entry,lifetime.Token);
     }
     private async Task MirrorCapture(ScreenshotEntry entry,byte[] png,long generation)
     {

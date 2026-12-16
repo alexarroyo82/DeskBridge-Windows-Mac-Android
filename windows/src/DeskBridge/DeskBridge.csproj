@@ -5,7 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>DeskBridge</AssemblyName>
-    <Version>2.4.0-portfolio.rc15</Version>
+    <Version>2.4.0-portfolio.rc16</Version>
     <ApplicationIcon>DeskBridge.ico</ApplicationIcon>
     <Product>DeskBridge</Product>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

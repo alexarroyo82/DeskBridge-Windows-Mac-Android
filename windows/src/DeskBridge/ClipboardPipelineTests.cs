@@ -45,6 +45,7 @@ internal static partial class ClipboardPipelineTests
         internal readonly InputInjector InputLedger;
         internal readonly Settings Config;
         internal int Scene;
+        internal ClipboardPicture? FixtureCapture {get;set;}
         internal int DisplayWidth=800;
         internal BatchFocus FixtureFocus=new(101,102,1);
         internal Func<int,CancellationToken,Task>? FixtureBatchDelay;
@@ -93,7 +94,7 @@ internal static partial class ClipboardPipelineTests
                     OnOwnerThread();
                     if(action!=ShortcutAction.Paste)return;if(FailNextPaste){FailNextPaste=false;throw new InvalidOperationException("Controlled paste failure");}
                     var snapshot=Read();Pastes.Add(new(snapshot.Text,snapshot.Image is {} raw?ClipboardImageCodec.FromCapture(raw):null));
-                },Capture=_=> {if(!CaptureGate.Wait(8000))throw new TimeoutException("Controlled capture gate");return Picture(++Scene);}
+                },Capture=_=> {if(!CaptureGate.Wait(8000))throw new TimeoutException("Controlled capture gate");return FixtureCapture??Picture(++Scene);}
             };
             services.Batch=new BatchServices {Clipboard=owner=>native?new BatchClipboard(owner):new Publication(Cell,Changed,View,()=>{
                 BeforeBatchPublication?.Invoke();return PublicationLocks-->0;

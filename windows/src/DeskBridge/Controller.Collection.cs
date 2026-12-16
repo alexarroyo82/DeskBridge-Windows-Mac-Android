@@ -184,7 +184,7 @@ internal sealed partial class Controller
             return true;
         } catch(Exception e) {await UI(()=> {collectionNotice="Screenshot transfer failed: "+ErrorText(e);UpdateCollectionView();},lifetime);return false;}
     }
-    private void ReceiveCollection(Packet p)
+    private void ReceiveCollection(Packet p,TaskCompletionSource? applied=null)
     {
         try {
             if(!peerCollections)return;
@@ -199,7 +199,11 @@ internal sealed partial class Controller
                     if(incoming.UseScreenshots&&incoming.LastCaptureSequence>collectionView.LastCaptureSequence)ScreenshotIntentSelected();
                     var cachedEntries=cacheState.StoredEntries().Where(e=>e.State=="Captured"&&vault?.Has(e.Id)==true).ToDictionary(e=>e.Id);
                     cacheState=Clone(incoming);for(int i=0;i<cacheState.Entries.Count;i++)if(cachedEntries.TryGetValue(cacheState.Entries[i].Id,out var ready))cacheState.Entries[i]=ready;
-                    collectionView=incoming;_ = SaveCollection();UpdateCollectionView();break;
+                    collectionView=incoming;_ = SaveCollection();
+                    // Intent, cache and collection state are installed. Painting the
+                    // count and choices has no authority over receiver input.
+                    applied?.TrySetResult();
+                    UpdateCollectionView();break;
                 case "collection-capture":
                     if(settings.Mode!="Client"||p.Text!=collectionView.CollectionId)break;
                     var request=cacheState.Entries.FirstOrDefault(e=>e.Id==p.Id&&e.Sequence==p.Revision);

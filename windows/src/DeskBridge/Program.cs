@@ -21,6 +21,8 @@ internal static class Program
     private static int Run(string[] args)
     {
         bool fixture=Environment.GetEnvironmentVariable("DESKBRIDGE_FIXTURE_ONLY")=="1";
+        if(args is ["--capture-route-test",var captureRoot,var captureMode] && captureMode is "normal" or "motion" or "press" or "bulk" or "large")
+            return fixture?ClipboardPipelineTests.RunCaptureRoute(captureRoot,captureMode):64;
         if(args is ["--window-continuity-test",var windowOutput])
             return fixture?ClipboardPipelineTests.RunWindowContinuity(windowOutput):64;
         if(args is ["--physical-expiry-test",var physicalOutput])

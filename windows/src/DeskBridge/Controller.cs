@@ -145,14 +145,15 @@ internal sealed partial class Controller : IDisposable
         // UI callback at a time and never let a command overtake its snapshot.
         Task projections=Task.CompletedTask;
         int outstanding=0;
-        async Task Project(Task prior,Packet snapshot,CancellationToken token)
+        Task? collectionApplied=null;
+        async Task Project(Task prior,Packet snapshot,CancellationToken token,TaskCompletionSource? applied)
         {
             try{
                 await prior.ConfigureAwait(false);
                 await UI(()=>{
                     if(peer!=p||running!=owner||!p.Connected)return;
                     if(snapshot.Kind=="layout-view")view.Arrangement.PresentHostLayout(snapshot.LayoutDisplays,true);
-                    else ReceiveCollection(snapshot);
+                    else ReceiveCollection(snapshot,applied);
                 },owner,token).ConfigureAwait(false);
             }catch(OperationCanceledException) when(token.IsCancellationRequested||owner.IsCancellationRequested){}
             catch{p.Retire();throw;}
@@ -160,13 +161,21 @@ internal sealed partial class Controller : IDisposable
         async Task Dispatch(Packet packet,long at,CancellationToken token)
         {
             await attached.WaitAsync(token).ConfigureAwait(false);
-            bool snapshot=packet.Kind is "collection-state" or "layout-view";
-            bool routeOnly=packet.Kind is "enter" or "move" or "wheel" or "release" ||
-                (packet.Kind is "key" or "button" && !packet.Down);
+            // An upload ACK carries no input or clipboard command. Deliver it
+            // on the same bounded UI chain, in order with the preceding snapshot.
+            bool receipt=packet.Kind=="collection-ack"&&settings.Mode=="Client";
+            bool snapshot=receipt||packet.Kind is "collection-state" or "layout-view";
+            bool down=packet.Kind is ("key" or "button")&&packet.Down;
+            // Downs still wait for logical state, including prior layout changes.
+            // All receiver packets stay on this single ordered dispatch path.
+            if(down&&collectionApplied is {} ready&&!ready.IsCompleted)
+                await Task.WhenAny(ready,projections).ConfigureAwait(false);
+            bool routeOnly=IsReceiverPacket(packet)&&(!down||collectionApplied?.IsCompletedSuccessfully==true);
             if(packet.Kind=="suspend")lock(receiver){if(peer==p)injector.Release();}
             bool barrier=snapshot?outstanding>=ScreenshotCollection.MaxCount:!routeOnly;
             if(outstanding!=0&&(projections.IsCompleted||barrier)){
                 await projections.ConfigureAwait(false);
+                collectionApplied=null;
                 outstanding=0;
             }
             if(snapshot){
@@ -178,8 +187,12 @@ internal sealed partial class Controller : IDisposable
                     if(settings.Mode!="Client"||services.ClientSlot!=DeviceSlots.Surface||
                         packet.LayoutVersion!=LayoutView.Version||!LayoutView.Valid(packet.LayoutDisplays))return;
                     viewData=new(){Kind="layout-view",LayoutDisplays=packet.LayoutDisplays};
-                }else viewData=new(){Kind="collection-state",Text=packet.Text,Id=packet.Id is {Length:<=36}?packet.Id:null};
-                projections=Project(projections,viewData,token);
+                }else if(receipt)viewData=new(){Kind="collection-ack",Id=packet.Id,Code=packet.Code};
+                else viewData=new(){Kind="collection-state",Text=packet.Text,Id=packet.Id is {Length:<=36}?packet.Id:null};
+                TaskCompletionSource? applied=packet.Kind=="collection-state"?
+                    new(TaskCreationOptions.RunContinuationsAsynchronously):null;
+                if(!receipt)collectionApplied=applied?.Task;
+                projections=Project(projections,viewData,token,applied);
                 outstanding++;
                 return;
             }
