@@ -9,6 +9,29 @@ internal static class ShortcutFeatureTests
     internal static void Run(Action<string,Action> test)
     {
         static void Check(bool value) {if(!value)throw new Exception("Shortcut integration assertion failed");}
+        test("Middle click and mapped Paste converge once, while physical Ctrl+V stays ordinary",()=> {
+            foreach(bool remote in new[]{false,true}){
+                var router=new MouseShortcutRouter{RouteLocalPaste=true,BatchPastePending=true};
+                int Chord(int[] keys,bool injected,long now) {
+                    int actions=0;
+                    foreach(var code in keys.Concat(keys.Reverse()).Select((k,i)=>(k,down:i<keys.Length))) {
+                        var result=router.Key(new(code.k,0,false,code.down,injected),remote,now);
+                        if(result.Action is {} a){Check(a==ShortcutAction.Paste);actions++;}
+                    }
+                    return actions;
+                }
+                Check(router.MouseButton(3,true,remote,100).Action==ShortcutAction.Paste);
+                Check(router.MouseButton(3,true,remote,101).Action==null);
+                Check(router.MouseButton(3,false,remote,102).Suppress);
+                Check(Chord([162,86],true,120)==0); // Duplicate software echo.
+                Check(Chord([162,86],true,400)==1);
+                Check(Chord([162,86],false,700)==0);
+                Check(Chord([162,164,160,121],false,1000)==1);
+                Check(Chord([162,164,160,121],true,1300)==1);
+                Check(!router.PendingKeys);
+            }
+            Check(!new MouseShortcutRouter().MouseButton(3,true,false,1).Suppress);
+        });
         test("Native screenshot command captures the selected client scene and synchronizes its pixels",()=> {
             var host=new Box(0,0,12,10);var surface=new Box(0,0,20,14);
             int hostCaptures=0,surfaceCaptures=0;ClipboardPicture? clientClipboard=null,hostClipboard=null;

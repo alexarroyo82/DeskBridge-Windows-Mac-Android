@@ -74,6 +74,69 @@ internal static partial class ClipboardPipelineTests
             prepare.GetAwaiter().GetResult();
         }
 
+        Test("One middle click reaches Surface despite a slow Waiting display update",()=>{
+            hub.Clear();
+            hub.SelectForTest(DeviceSlots.Desktop);
+            hub.Shortcut(ShortcutAction.CaptureScreen);
+            PumpUntil(()=>hub.Count==1&&surface.Controller.CollectionCount==1);
+            hub.SelectForTest(DeviceSlots.Surface);
+            PumpUntil(()=>surface.InputLedger.Active);
+            var peer=hub.Surface.Connection;
+            int before=surface.Pastes.Count, delayed=0;
+            var label=(Label)typeof(SettingsForm).GetField("batchDetail",
+                System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface.View)!;
+            void SlowPresentation(object? sender,EventArgs args){
+                if(label.Text.StartsWith("Waiting",StringComparison.Ordinal)&&delayed++==0)
+                    Thread.Sleep(350); // Presentation only. The production receive clock keeps running.
+            }
+            label.TextChanged+=SlowPresentation;
+            try{
+                using var ring=new RecoveryChannel();
+                ring[RecoveryField.Ui]=ring[RecoveryField.Coordinator]=ring[RecoveryField.Broker]=Environment.TickCount64;
+                ring[RecoveryField.Route]=3;
+                ring[RecoveryField.Features]=PhysicalInputOwner.Enabled|PhysicalInputOwner.ShortcutsEnabled|
+                    PhysicalInputOwner.MiddlePaste|PhysicalInputOwner.BatchPaste;
+                var owner=new PhysicalInputOwner(ring,true);
+                Require(owner.Handle(new(BrokerEvent.Button,3,0,0,BrokerFrame.Down,0,0))&&
+                    owner.Handle(new(BrokerEvent.Button,3,0,0,0,0,0)),"Middle click not consumed");
+                Require(ring.Read(out var frame)&&frame.Kind==BrokerEvent.Shortcut&&frame.A==(int)ShortcutAction.Paste&&
+                    frame.Route==3&&!ring.Read(out _),"Expected one ordered Paste action");
+                hub.Shortcut((ShortcutAction)frame.A);
+                PumpUntil(()=>delayed>0&&!hub.Busy);
+                Require(delayed==1&&surface.Pastes.Count==before+1&&hub.Slots==0&&peer==hub.Surface.Connection,
+                    "Waiting display prevented single-click paste");
+            } finally {label.TextChanged-=SlowPresentation;}
+        });
+        Test("Crossing after final issued receipt lets Surface finish exact cleanup",()=>{
+            hub.Clear();
+            hub.SelectForTest(DeviceSlots.Desktop);
+            int before=surface.Pastes.Count;
+            hub.Shortcut(ShortcutAction.CaptureScreen);
+            PumpUntil(()=>hub.Count==1);
+            hub.SelectForTest(DeviceSlots.Surface);
+            host.MousePaste(true);
+            PumpUntil(()=>hub.Snapshot.Batch is {State:"Pasting",Issued:1,Prepared:1});
+            Require(hub.SendInput(DeviceSlots.Surface,new(){Kind="release"}),"Route release failed");
+            PumpUntil(()=>!hub.Busy&&!surface.Controller.CollectionBusy);
+            Require(hub.Slots==0&&hub.Snapshot.Recovery?.Entries.Count==1&&surface.Pastes.Count==before+1,
+                "Crossing discarded terminal receipt or replayed Paste");
+            PumpUntil(()=>surface.View.CounterForTest.Captured==0);
+        });
+
+        Test("Leaving local Windows after final dispatch preserves a newer copy and clears only the completed batch",()=>{
+            hub.Clear();
+            hub.SelectForTest(DeviceSlots.Desktop);
+            var before=host.Pastes.Count;
+            hub.Shortcut(ShortcutAction.CaptureScreen);
+            PumpUntil(()=>hub.Count==1);
+            hub.Shortcut(ShortcutAction.Paste);
+            PumpUntil(()=>hub.Snapshot.Batch is {State:"Pasting",Issued:1}&&host.Pastes.Count==before+1);
+            Require(hub.SendInput(DeviceSlots.Surface,new(){Kind="enter"}),"Route entry failed");
+            host.Copy(new(Text:"synthetic newer copy"));
+            PumpUntil(()=>!hub.Busy);
+            Require(hub.Slots==0&&host.Current().Text=="synthetic newer copy"&&host.Pastes.Count==before+1,
+                "Final crossing interrupted local cleanup or overwrote a newer copy");
+        });
         Test("Eight images finish while pointer motion stays on the destination",()=>{
             var (first,before)=Start();
             AwaitPrefix(before);

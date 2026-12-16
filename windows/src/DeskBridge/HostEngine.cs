@@ -382,20 +382,31 @@ internal sealed partial class HostEngine : IDisposable
         using var operation=UiOperation(Op.Status);
         if(input is {Enabled:false}&&!paused&&!suspended)SetPaused(true);else Status(text);
     }
+    private void CancelUnfinishedPasteOnCrossing()
+    {
+        if(!Busy)return;
+        // During the final clipboard grace period no command remains to route.
+        // Keep the original operation alive for its terminal receipt. Only a
+        // completed receipt can clear the collection. Explicit stops still cancel.
+        if(State.Batch is {State:"Pasting"} batch && batch.Id==executingBatch &&
+            (batch.Remote ? batch.Dispatched && batch.Issued==batch.Entries.Count
+                          : delivery.Running && delivery.AllIssued))return;
+        CancelBatch("Controlled computer changed");
+    }
     internal bool SendInput(string slot,Packet p)
     {
         var s=Find(slot);if(s?.Available!=true||paused||suspended||!SharingLease())return false;
-        if(p.Kind=="enter") {if(active!=slot&&Busy)CancelBatch("Controlled computer changed");active=slot;AdvanceRoute();}
+        if(p.Kind=="enter") {if(active!=slot)CancelUnfinishedPasteOnCrossing();active=slot;AdvanceRoute();}
         if(p.Kind is "enter" or "release")FlightRecorder.Note(FlightId.Route,s==Surface?1:2,p.Kind=="enter"?1:0,routeGeneration,s.Connection?.DiagnosticId??0);
         bool sent=s.Send(p);
-        if(p.Kind=="release"&&active==slot){active=DeviceSlots.Desktop;AdvanceRoute();if(Busy)CancelBatch("Controlled computer changed");}
+        if(p.Kind=="release"&&active==slot){active=DeviceSlots.Desktop;AdvanceRoute();CancelUnfinishedPasteOnCrossing();}
         if(!sent){active=DeviceSlots.Desktop;AdvanceRoute();}return sent;
     }
     internal void SelectForTest(string slot)
     {
         if(os.NativeInput)throw new InvalidOperationException("Test-only selection");
         if(active!=DeviceSlots.Desktop)Find(active)?.Send(new(){Kind="release"});
-        if(Busy&&active!=slot)CancelBatch("Controlled computer changed");active=slot;AdvanceRoute();
+        if(active!=slot)CancelUnfinishedPasteOnCrossing();active=slot;AdvanceRoute();
         Find(slot)?.Send(new(){Kind="enter"});
     }
     private void RefreshLayout()
@@ -920,8 +931,24 @@ internal sealed partial class HostEngine : IDisposable
         var batch=collection.RequestBatch(target!=DeviceSlots.Desktop,target,profile)!;executingBatch=batch.Id;capturePublicationEpoch++;batchCancel?.Dispose();batchCancel=CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token,scope?.Token??CancellationToken.None);batchCancel.CancelAfter(TimeSpan.FromMinutes(12));var ct=batchCancel.Token;
         BatchProgress? terminal=null;
         try {
-            await Save();Publish();var s=Find(target);
-            if(s is not null){var ready=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);s.Ready[batch.Id]=ready;s.Send(new(){Kind="batch-prepare",Id=batch.Id});try{if(!await ready.Task.WaitAsync(TimeSpan.FromSeconds(5),ct))throw new IOException("Destination focus not ready.");}finally{s.Ready.Remove(batch.Id);}}
+            await Save();
+            var s=Find(target);
+            if(s!=Surface)Publish();
+            if(s is not null){
+                var ready=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                s.Ready[batch.Id]=ready;
+                try{
+                    ct.ThrowIfCancellationRequested();
+                    RequireSharingLease(scope);
+                    // Windows serializes commands behind prior view projections.
+                    // Capture focus before posting this attempt's Waiting view.
+                    // No input is issued until staging and focus revalidation.
+                    if(active!=target||!s.Available||!s.Send(new(){Kind="batch-prepare",Id=batch.Id}))
+                        throw new IOException("Destination unavailable during paste preparation.");
+                    if(s==Surface)Publish();
+                    if(!await ready.Task.WaitAsync(TimeSpan.FromSeconds(5),ct))throw new IOException("Destination focus not ready.");
+                }finally{s.Ready.Remove(batch.Id);}
+            }
             while(!collection.Ready(batch)){await Task.Delay(50,ct);if(active!=target)throw new IOException("Destination changed.");}
             if(s is not null) {
                 batch.State="Staging";Publish();
