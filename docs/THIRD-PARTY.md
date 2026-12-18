@@ -4,7 +4,7 @@ DeskBridge project material is available under the [MIT license](../LICENSE). Re
 
 | Material | Distribution details |
 |---|---|
-| Windows application and DeskBridge.Core | The RC15 single-file dependency manifest identifies the project, its core library, two runtime packs and QRCoder. The executable embeds DeskBridge's own monitor-and-pointer artwork derived from the Android project icon. The four UI pictures use the app's disposable render fixture. |
+| Windows application and DeskBridge.Core | The RC16 single-file dependency manifest identifies the project, its core library, two runtime packs and QRCoder. The executable embeds DeskBridge's own monitor-and-pointer artwork derived from the Android project icon. The four UI pictures use the app's disposable render fixture. |
 | Microsoft.NETCore.App.Runtime.win-x64 and Microsoft.WindowsDesktop.App.Runtime.win-x64 10.0.15 | Preserve runtime and desktop MIT texts and the runtime third-party notices inside the Windows ZIP. [Runtime license](https://github.com/dotnet/runtime/blob/main/LICENSE.TXT). Windows supplies native OS components, including SQLite through the Windows API. |
 | QRCoder 1.9.0 | MIT. [Retained notices](../windows/QR-LICENSES.txt). Package license and bundled notices travel with the Windows executable. |
 | Gradle 9.3.1 wrapper | Unmodified wrapper JAR with Apache License 2.0 text under `META-INF/LICENSE`. [Apache 2.0 terms](https://www.apache.org/licenses/LICENSE-2.0). Wrapper SHA-256 `b3a875ddc1f044746e1b1a55f645584505f4a10438c1afea9f15e92a7c42ec13` and distribution pin checked against [Gradle's registry](https://gradle.org/release-checksums/#9.3.1). No Gradle distribution or Android SDK is shipped. |

@@ -8,15 +8,15 @@ DeskBridge began as a way to work across two computers without switching input d
 
 | Your device | What to get | What it does |
 |---|---|---|
-| Windows 11 x64 | [**Windows RC15 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc15/DeskBridge-RC15-Windows-x64.zip) · [Setup](docs/SETUP.md) | Run the same DeskBridge.exe as Host or Client. Self-contained and unsigned. |
+| Windows 11 x64 | [**Windows RC16 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc16/DeskBridge-RC16-Windows-x64.zip) · [Setup](docs/SETUP.md) | Run the same DeskBridge.exe as Host or Client. Self-contained and unsigned. |
 | Apple Silicon Mac, macOS 14+ | [Mac 2.3.0 build 236 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Mac-2.3.0-236-arm64.zip) · [First launch](docs/MAC.md) | Menu-bar Client. Ad-hoc signed. Default Gatekeeper assessment rejected the app. No Developer ID or notarization. |
 | Android 12+ | [Android 24003 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Android-24003.zip) · [Install and pair](docs/ANDROID.md) | Signed 2.4.0-mobilefiles.2 APK. Foreground controller and file access. No desktop tile. |
 
-[Windows RC15 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc15) · [Windows checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc15/SHA256SUMS-RC15.txt) · [RC14 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14)
+[Windows RC16 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16) · [Windows checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc16/SHA256SUMS-RC16.txt) · [RC15 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc15) · [RC14 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14)
 
 [Mac and Android checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/SHA256SUMS-Cross-Platform.txt) · [Mac 237 source kit](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Mac-237-SOURCE.zip)
 
-**New in RC15.** Screenshot paste requests reach the Surface before the waiting display refresh. After the last command is issued, crossing screens lets the batch finish cleanup. Crossing earlier still cancels pending commands. [Release details](docs/RELEASE.md)
+**New in RC16.** The Host skips the redundant transfer of screenshots back to the Surface that captured them. Fresh input can continue while the Surface redraws its screenshot collection after applying the update. [Release details](docs/RELEASE.md)
 
 Verify the named download before opening. Read the platform guide first. Stop if your device policy refuses installation. Build 237 is a later source revision. The Mac app above is build 236. iOS is unsupported.
 

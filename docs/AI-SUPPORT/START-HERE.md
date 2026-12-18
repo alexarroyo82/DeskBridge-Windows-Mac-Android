@@ -6,7 +6,7 @@ Start with the [operating instructions](OPERATING-INSTRUCTIONS.md) and [copyable
 
 ### Take the reference with you
 
-From the [release page](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc15), download **DeskBridge-RC15-Support.md** for a single text attachment or **DeskBridge-RC15-Support.zip** for a browsable folder. Verify against **SHA256SUMS-RC15.txt**. Use these guides for installation instead of historical tag documents. Extract the whole ZIP and open this file in a Markdown reader. The text edition contains the same guidance without the illustrations. No repository login is needed to read a local copy. Source paths identify components in the repository and are not required to use the reference.
+From the [release page](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16), download **DeskBridge-RC16-Support.md** for a single text attachment or **DeskBridge-RC16-Support.zip** for a browsable folder. Verify against **SHA256SUMS-RC16.txt**. Use these guides for installation instead of historical tag documents. Extract the whole ZIP and open this file in a Markdown reader. The text edition contains the same guidance without the illustrations. No repository login is needed to read a local copy. Source paths identify components in the repository and are not required to use the reference.
 
 | Task | Read in this order |
 |---|---|

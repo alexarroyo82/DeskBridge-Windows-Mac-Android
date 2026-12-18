@@ -1,6 +1,26 @@
 # DeskBridge releases
 
-## Windows RC15 · December 16, 2026
+## Windows RC16 · December 17, 2026
+
+[Download Windows x64](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc16/DeskBridge-RC16-Windows-x64.zip) · [SHA-256 list](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc16/SHA256SUMS-RC16.txt) · [Setup and rollback](SETUP.md) · [Release notes](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16)
+
+Use the same self-contained, unsigned executable for Windows Host and Client. The owner reported normal use on physical hardware with no recurrence of the unexpected mouse returns or other significant issues before approving release. The public ZIP contains the tested executable and updated guides.
+
+| Release identity | Value |
+|---|---|
+| Product version | `2.4.0-portfolio.rc16` |
+| Application source | [c9c3f9f](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/commit/c9c3f9f0cac76551ede0e57885c42022a43cdfda) |
+| Windows source tree | `37527eb910e7356a010faba959b46f93baa62c42` |
+| DeskBridge.exe SHA-256 | `03d4b16d626d40750fe8b44ea443ba0175a592d5ede8f5270b27f11f4c10d7b7` |
+
+### Changelog
+
+- **Screenshot retransmission.** The Windows Host no longer sends an unsolicited copy of a captured image back to the exact Surface connection that supplied it. The Surface already cached the image before upload. This avoids unnecessary traffic that could fill the Client receive queue and force a return to the Host. The Host still validates and stores the image, acknowledges the upload and sends it to other eligible peers. Explicit copy and paste staging still transfer and require acknowledgement.
+- **Input during screenshot updates.** The Windows Client queues upload acknowledgements with bounded collection updates. Once the collection state is applied, fresh key and button presses can proceed in order while the view redraws. Existing freshness checks, held-input cleanup and ordering barriers for clipboard and batch commands remain.
+
+RC16 retains the RC15 paste initiation and final cleanup fixes. In isolated tests, the same large screenshot workload that disconnected RC14 and RC15 preserved the original route and authenticated connection on RC16. All five focused capture and route scenarios, ten batch recovery cases and 59 two-process Windows checks passed. Input and clipboard adapters simulated device activity. The Host records establish Surface reconnects around captures. The precise cause of each field interruption remains unconfirmed.
+
+## Windows RC15 · rollback · December 16, 2026
 
 [Download Windows x64](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc15/DeskBridge-RC15-Windows-x64.zip) · [SHA-256 list](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc15/SHA256SUMS-RC15.txt) · [Setup and rollback](SETUP.md) · [Release notes](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc15)
 
@@ -55,15 +75,15 @@ These are separate test scopes. Do not sum counts into a coverage metric. See `W
 
 ## Platform evidence and download map
 
-Use [RC15](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc15) for Windows and the current support guides. The [Mac and Android release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2) retains the existing packages and [their checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/SHA256SUMS-Cross-Platform.txt). Its Windows download and bundled guides are historical RC14 copies. For the Mac ZIP the license is outside the signed bundle. The original extracted app passed native offline tests. The repack check compared every bundle file and mode without a fresh native launch.
+Use [RC16](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16) for Windows and the current support guides. The [Mac and Android release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2) retains the existing packages and [their checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/SHA256SUMS-Cross-Platform.txt). Its Windows download and bundled guides are historical RC14 copies. For the Mac ZIP the license is outside the signed bundle. The original extracted app passed native offline tests. The repack check compared every bundle file and mode without a fresh native launch.
 
 | Named asset | What it contains | Instructions |
 |---|---|---|
-| [DeskBridge-RC15-Windows-x64.zip](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc15/DeskBridge-RC15-Windows-x64.zip) | RC15 for both Windows roles, notices and guides | [Setup](SETUP.md) |
+| [DeskBridge-RC16-Windows-x64.zip](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc16/DeskBridge-RC16-Windows-x64.zip) | RC16 for both Windows roles, notices and guides | [Setup](SETUP.md) |
 | DeskBridge-Android-24003.zip | Original signed APK and runtime notices | [Android](ANDROID.md) |
 | DeskBridge-Mac-2.3.0-236-arm64.zip | Original menu-bar Client for Apple Silicon macOS 14+, ad-hoc signed and unnotarized | [Installation and first launch](MAC.md) |
 | DeskBridge-Mac-237-SOURCE.zip | All 14 Mac source, build and test files. Requires an Apple Silicon build. | [Mac](MAC.md) |
-| DeskBridge-RC15-Support.md and DeskBridge-RC15-Support.zip | Single reference and illustrated folder from this same revision | [AI support](AI-SUPPORT/START-HERE.md) |
+| DeskBridge-RC16-Support.md and DeskBridge-RC16-Support.zip | Single reference and illustrated folder from this same revision | [AI support](AI-SUPPORT/START-HERE.md) |
 
 ### Mac • recovered app, December 15, 2026
 
