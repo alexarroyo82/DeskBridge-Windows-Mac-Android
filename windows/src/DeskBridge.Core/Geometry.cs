@@ -20,7 +20,7 @@ public sealed record Portal(DisplayInfo Local, Box LocalMap, Box RemoteMap, Edge
         var b = Local.Bounds;
         // A point on a different physical monitor cannot enter this portal.
         if (!b.Contains(physical)) return false;
-        double along = Vertical ? LocalMap.Y + physical.Y - b.Y : LocalMap.X + physical.X - b.X;
+        double along = Vertical ? LocalMap.Y + (physical.Y - b.Y) * (LocalMap.Height / b.Height) : LocalMap.X + (physical.X - b.X) * (LocalMap.Width / b.Width);
         if (along < Start || along >= End) return false;
         return Edge switch {
             Edge.Left => physical.X <= b.X + 1 && delta.X < 0,
@@ -53,8 +53,8 @@ public sealed record Portal(DisplayInfo Local, Box LocalMap, Box RemoteMap, Edge
     }
     public Vec Enter(Vec physical)
     {
-        double x = LocalMap.X + physical.X - Local.Bounds.X;
-        double y = LocalMap.Y + physical.Y - Local.Bounds.Y;
+        double x = LocalMap.X + (physical.X - Local.Bounds.X) * (LocalMap.Width / Local.Bounds.Width);
+        double y = LocalMap.Y + (physical.Y - Local.Bounds.Y) * (LocalMap.Height / Local.Bounds.Height);
         return Edge switch {
             Edge.Left => new(RemoteMap.Right - 4, Math.Clamp(y, RemoteMap.Y + 2, RemoteMap.Bottom - 3)),
             Edge.Right => new(RemoteMap.X + 3, Math.Clamp(y, RemoteMap.Y + 2, RemoteMap.Bottom - 3)),
@@ -76,8 +76,8 @@ public sealed record Portal(DisplayInfo Local, Box LocalMap, Box RemoteMap, Edge
     public Vec ReturnPosition(Vec p)
     {
         var b = Local.Bounds;
-        double x = Math.Clamp(b.X + p.X - LocalMap.X, b.X + 10, b.Right - 11);
-        double y = Math.Clamp(b.Y + p.Y - LocalMap.Y, b.Y + 10, b.Bottom - 11);
+        double x = Math.Clamp(b.X + (p.X - LocalMap.X) * (b.Width / LocalMap.Width), b.X + 10, b.Right - 11);
+        double y = Math.Clamp(b.Y + (p.Y - LocalMap.Y) * (b.Height / LocalMap.Height), b.Y + 10, b.Bottom - 11);
         return Edge switch { Edge.Left => new(b.X + 10, y), Edge.Right => new(b.Right - 11, y), Edge.Top => new(x, b.Y + 10), _ => new(x, b.Bottom - 11) };
     }
 }

@@ -16,6 +16,7 @@ internal sealed class InputInjector
     internal bool Active {get;private set;}
     internal DisplayInfo? Display {get;set;}
     internal bool PendingRelease=>keys.Count+buttons.Count>0;
+    internal bool Owns(Packet p)=>p.Kind=="key"?keys.ContainsKey(p.Code):buttons.Contains(p.Code);
     internal void Receive(Packet p)
     {
         if(p.Kind is "release" or "suspend") {Release();return;}
@@ -95,6 +96,8 @@ internal sealed class InputCapture : IDisposable
     internal List<Portal> Portals {get;set;}=[];
     internal List<DisplayInfo> LocalDisplays {get;set;}=[];
     private bool HeldInput=>ownership.Any||physicalKeys.Count>0||physicalButtons.Count>0||os.PhysicalHold?.Invoke()==true;
+    internal bool NeutralForRestart=>!HeldInput&&!MobileCleanupPending&&!Shortcuts.PendingKeys&&
+        remoteKeys.Count==0&&swallowUps.Count==0&&swallowButtonUps.Count==0;
     internal InputCapture(Func<Packet,bool> send,Action<string> report,Action<ShortcutAction,bool> shortcut,InputEnvironment? environment=null)
     {
         this.send=send;this.report=report;this.shortcut=shortcut;os=environment??new();

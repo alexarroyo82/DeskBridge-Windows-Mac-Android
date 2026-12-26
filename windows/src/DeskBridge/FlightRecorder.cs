@@ -24,7 +24,8 @@ internal enum FlightId
     NativeHookReturns,NativeHookTimes,OutsideHookKinds,OutsideHookFlags,OutsideHookReturns,OutsideHookTimes,
     NativeSendSpan,NativeHookSpan,NativeNextSpan, TrialState, TrialOwner, TrialTurn, TrialServiceEnd, TrialEntry, SlowOutput, BrokerHealth, WorkerExit, LocalLatency, SampleQueue, SampleWait, MobileNavigation, HealthSample,
     FileSession,FileTraffic,FileGrant,PeerSuspend,PhysicalExpiry,WindowAction,
-    PhysicalDiscard,PhysicalExpiryContext,ClientInputState,ClientDispatchDelay,ClientWireClosed
+    PhysicalDiscard,PhysicalExpiryContext,ClientInputState,ClientDispatchDelay,ClientWireClosed,
+    DesktopWireClosed,SharingRecovery
 }
 internal enum Op { Ui=1, Maintenance, InputPump, Status, RecenterTagged, RecenterCursor, ClipboardRead,
     ClipboardWrite, Journal, Batch, TransportClose, Hook, ClipboardOpen, ClipboardClear, Display, Settings, Capture, UiQueue,

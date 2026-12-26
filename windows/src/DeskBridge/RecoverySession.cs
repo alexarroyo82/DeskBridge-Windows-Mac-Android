@@ -144,6 +144,11 @@ internal sealed class RecoverySession
 
     internal bool Finished=>Shutdown.IsCompleted&&Volatile.Read(ref released)!=0;
     internal bool CanReplace=>Finished && Channel[RecoveryField.WheelCleanupPending]==0;
+    internal Func<bool>? OriginalPermit=>permit;
+    internal bool CleanUiExit=>CanReplace&&Shutdown.IsCompletedSuccessfully&&Channel.Stop==RecoveryStop.UiExpired&&
+        Channel[RecoveryField.BrokerExited]==1&&Channel[RecoveryField.BrokerExitCode]==0&&
+        Channel[RecoveryField.NeutralExit]==1&&Channel[RecoveryField.PhysicalHeld]==0&&
+        Channel.NeutralRings()&&peers.IsEmpty&&permit?.Invoke()!=false;
 
     internal bool Operational=>Volatile.Read(ref broker)!=0&&Live();
 

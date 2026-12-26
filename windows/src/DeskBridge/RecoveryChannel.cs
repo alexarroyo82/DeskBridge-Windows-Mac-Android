@@ -20,7 +20,8 @@ internal enum RecoveryField
     DecisionPulse, DecisionPhase, DecisionService, DecisionNative, DecisionInjection, DecisionHook,
     DecisionDepth, DecisionOldest, DecisionReady, FirstHandle, SignaledAt, BrokerExitCode,
     TestBrokerMode, TestBrokerLoadMs, TestWakeDisabled, TestWakePolls, TestWakePosts, TestWakeRuns, TestApplied, TestOrderFaults,
-    ExpiredLocalWheels, MaxExpiredWheelAge, TurnSequence, OpenTurnEntry, OpenTurnPriorPulse, TrialAck, TrialStatus, TrialCompleted, TrialSuppressed, LatencySeq, LatencyCalls, LatencyPeak, WheelEpoch, WheelCleanupPending
+    ExpiredLocalWheels, MaxExpiredWheelAge, TurnSequence, OpenTurnEntry, OpenTurnPriorPulse, TrialAck, TrialStatus, TrialCompleted, TrialSuppressed, LatencySeq, LatencyCalls, LatencyPeak, WheelEpoch, WheelCleanupPending,
+    NeutralExit
 }
 
 internal enum RecoveryStop { None, Manual, UiExpired, BrokerExpired, CoordinatorExpired, Overflow, InputFault, Closed, Emergency, InputExpired }
@@ -107,6 +108,16 @@ internal sealed unsafe partial class RecoveryChannel : IDisposable
         return true;
     }
     private BrokerFrame* Frames(bool local) => (BrokerFrame*)((byte*)view+1024)+(local?Capacity:0);
+
+    // Only after the exact old broker handle has signaled. No dequeue or replay.
+    internal bool NeutralRings(){
+        if(this[RecoveryField.LocalHead]!=this[RecoveryField.LocalTail])return false;
+        long head=this[RecoveryField.PhysicalHead],tail=this[RecoveryField.PhysicalTail];
+        if(tail<0||head<tail||head-tail>Capacity)return false;
+        for(;tail<head;tail++)
+            if(Frames(false)[(int)(tail%Capacity)].Kind is not (BrokerEvent.Move or BrokerEvent.Wheel))return false;
+        return true;
+    }
 
     internal Process Launch(string role, bool synthetic,Action<Process>? admit=null,string? payload=null,bool quiet=false)
     {

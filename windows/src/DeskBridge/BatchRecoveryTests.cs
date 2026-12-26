@@ -5,19 +5,59 @@ namespace DeskBridge;
 
 internal static partial class ClipboardPipelineTests
 {
+    private sealed class UiTestPeer : IDisposable {
+        internal readonly Node Device;
+        readonly ManualResetEventSlim done=new();
+        readonly Thread? thread;
+        internal UiTestPeer(string root,string slot,bool independent){
+            Node create()=>new Node("Client",Path.Combine(root,slot),false,slot);
+            if(!independent){Device=create();return;}
+            var ready=new TaskCompletionSource<Node>(TaskCreationOptions.RunContinuationsAsynchronously);
+            thread=new Thread(()=>{
+                try{
+                    using var node=create();
+                    ready.SetResult(node);
+                    while(!done.IsSet){Application.DoEvents();Thread.Sleep(1);}
+                }catch(Exception e){ready.TrySetException(e);Console.WriteLine("UI failure "+e.GetType().Name);}
+            }){IsBackground=true};
+            thread.SetApartmentState(ApartmentState.STA);thread.Start();Device=Pump(ready.Task);
+        }
+        internal void Post(Action a)=>Device.View.BeginInvoke(a);
+        public void Dispose(){
+            if(thread==null)Device.Dispose();
+            else{done.Set();Expect(thread.Join(6000),"Client UI did not finish");}
+            done.Dispose();
+        }
+    }
+
+    private static void PeerAction(Node n, Action a){
+        if(!n.View.InvokeRequired){a();return;}
+        var sent=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        n.View.BeginInvoke(()=>{try {a();sent.SetResult(true);}catch(Exception ex){sent.SetException(ex);}});
+        Pump(sent.Task);
+    }
+    private static void PeerCopy(Node n,ClipboardContent p)=>PeerAction(n,()=>n.Copy(p));
+    private static T PeerRead<T>(Node n,Func<T> read)=>n.View.InvokeRequired?n.View.Invoke(read):read();
+    private static List<ClipboardContent> PeerPastes(Node n)=>PeerRead(n,()=>n.Pastes.ToList());
+
     internal static int RunBatchRecovery(string directory,string phase)
     {
         ApplicationConfiguration.Initialize();
         Directory.CreateDirectory(directory);
         using var host=new Node("Host",Path.Combine(directory,"host"),false);
-        using var surface=new Node("Client",Path.Combine(directory,"surface"),false);
+        using var remoteUi=new UiTestPeer(directory,DeviceSlots.Surface,true);
+        var surface=remoteUi.Device;
+        PeerAction(surface,()=>surface.FixtureBatchDelay=null);
         SetUpHost(host);
         surface.Config.Host="127.0.0.1";
         surface.Config.Port=host.Config.Port;
         surface.Config.PairingCode=host.Config.PairingCode;
         var hub=host.Controller.HostForTest;
+        debug=()=>hub.DebugState;
+        var maintenance=(System.Windows.Forms.Timer)typeof(HostEngine).GetField("timer",System.Reflection.BindingFlags.NonPublic|System.Reflection.BindingFlags.Instance)!.GetValue(hub)!;
+        maintenance.Start();
         host.Controller.Connect();
-        surface.Controller.Connect();
+        PeerAction(surface,()=>surface.Controller.Connect());
         PumpUntil(()=>hub.Surface.Available);
         var results=new List<object>();
         int passed=0,failed=0;
@@ -34,7 +74,7 @@ internal static partial class ClipboardPipelineTests
         {
             PumpUntil(()=>!hub.Busy);
             hub.Clear();
-            int first=host.Scene+1,before=surface.Pastes.Count;
+            int first=host.Scene+1,before=PeerPastes(surface).Count;
             for(int i=1;i<=8;i++){
                 hub.Shortcut(ShortcutAction.CaptureScreen,DeviceSlots.Desktop);
                 int count=i;
@@ -46,11 +86,11 @@ internal static partial class ClipboardPipelineTests
         }
         void AwaitPrefix(int before)
         {
-            PumpUntil(()=>surface.Pastes.Count>=before+2&&hub.Snapshot.Batch?.Issued>=2);
+            PumpUntil(()=>PeerPastes(surface).Count>=before+2&&hub.Snapshot.Batch?.Issued>=2);
         }
         void CheckOrder(int first,int before,int count)
         {
-            var actual=surface.Pastes.Skip(before).Select(e=>e.Image?.Pixels[0]).ToArray();
+            var actual=PeerPastes(surface).Skip(before).Select(e=>e.Image?.Pixels[0]).ToArray();
             Require(actual.SequenceEqual(Enumerable.Range(first,count).Select(i=>(byte?)i)),"Unexpected dispatch count, duplication or FIFO order");
         }
         void Completed(int first,int before)
@@ -78,18 +118,18 @@ internal static partial class ClipboardPipelineTests
             hub.Clear();
             hub.SelectForTest(DeviceSlots.Desktop);
             hub.Shortcut(ShortcutAction.CaptureScreen);
-            PumpUntil(()=>hub.Count==1&&surface.Controller.CollectionCount==1);
+            PumpUntil(()=>hub.Count==1&&PeerRead(surface,()=>surface.Controller.CollectionCount)==1);
             hub.SelectForTest(DeviceSlots.Surface);
             PumpUntil(()=>surface.InputLedger.Active);
             var peer=hub.Surface.Connection;
-            int before=surface.Pastes.Count, delayed=0;
+            int before=PeerPastes(surface).Count, delayed=0;
             var label=(Label)typeof(SettingsForm).GetField("batchDetail",
                 System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(surface.View)!;
             void SlowPresentation(object? sender,EventArgs args){
                 if(label.Text.StartsWith("Waiting",StringComparison.Ordinal)&&delayed++==0)
                     Thread.Sleep(350); // Presentation only. The production receive clock keeps running.
             }
-            label.TextChanged+=SlowPresentation;
+            PeerAction(surface,()=>label.TextChanged+=SlowPresentation);
             try{
                 using var ring=new RecoveryChannel();
                 ring[RecoveryField.Ui]=ring[RecoveryField.Coordinator]=ring[RecoveryField.Broker]=Environment.TickCount64;
@@ -103,24 +143,24 @@ internal static partial class ClipboardPipelineTests
                     frame.Route==3&&!ring.Read(out _),"Expected one ordered Paste action");
                 hub.Shortcut((ShortcutAction)frame.A);
                 PumpUntil(()=>delayed>0&&!hub.Busy);
-                Require(delayed==1&&surface.Pastes.Count==before+1&&hub.Slots==0&&peer==hub.Surface.Connection,
+                Require(delayed==1&&PeerPastes(surface).Count==before+1&&hub.Slots==0&&peer==hub.Surface.Connection,
                     "Waiting display prevented single-click paste");
-            } finally {label.TextChanged-=SlowPresentation;}
+            } finally {PeerAction(surface,()=>label.TextChanged-=SlowPresentation);}
         });
         Test("Crossing after final issued receipt lets Surface finish exact cleanup",()=>{
             hub.Clear();
             hub.SelectForTest(DeviceSlots.Desktop);
-            int before=surface.Pastes.Count;
+            int before=PeerPastes(surface).Count;
             hub.Shortcut(ShortcutAction.CaptureScreen);
             PumpUntil(()=>hub.Count==1);
             hub.SelectForTest(DeviceSlots.Surface);
             host.MousePaste(true);
             PumpUntil(()=>hub.Snapshot.Batch is {State:"Pasting",Issued:1,Prepared:1});
             Require(hub.SendInput(DeviceSlots.Surface,new(){Kind="release"}),"Route release failed");
-            PumpUntil(()=>!hub.Busy&&!surface.Controller.CollectionBusy);
-            Require(hub.Slots==0&&hub.Snapshot.Recovery?.Entries.Count==1&&surface.Pastes.Count==before+1,
+            PumpUntil(()=>!hub.Busy&&!PeerRead(surface,()=>surface.Controller.CollectionBusy));
+            Require(hub.Slots==0&&hub.Snapshot.Recovery?.Entries.Count==1&&PeerPastes(surface).Count==before+1,
                 "Crossing discarded terminal receipt or replayed Paste");
-            PumpUntil(()=>surface.View.CounterForTest.Captured==0);
+            PumpUntil(()=>PeerRead(surface,()=>surface.View.CounterForTest.Captured)==0);
         });
 
         Test("Leaving local Windows after final dispatch preserves a newer copy and clears only the completed batch",()=>{
@@ -149,12 +189,12 @@ internal static partial class ClipboardPipelineTests
             var (first,before)=Start();
             // Exercise exactly two issued commands independent of scheduling
             // time between the recorded prefix and the fixture's route exit.
-            surface.FixtureBatchDelay=(ms,ct)=>surface.Pastes.Count>=before+2
+            surface.FixtureBatchDelay=(ms,ct)=>PeerPastes(surface).Count>=before+2
                 ?Task.Delay(Timeout.Infinite,ct):Task.Delay(ms,ct);
             try {
                 AwaitPrefix(before);
                 Require(hub.SendInput(DeviceSlots.Surface,new(){Kind="release"}),"Failed to exercise the route-exit path");
-                PumpUntil(()=>!hub.Busy&&!surface.Controller.CollectionBusy);
+                PumpUntil(()=>!hub.Busy&&!PeerRead(surface,()=>surface.Controller.CollectionBusy));
             } finally {surface.FixtureBatchDelay=null;}
             CheckOrder(first,before,2);
             Require(hub.Slots==8&&hub.Snapshot.Batch is {Issued:2,State:"Uncertain"},"The route exit did not retain the journals");
@@ -172,13 +212,13 @@ internal static partial class ClipboardPipelineTests
             Test("Focus change stops further dispatch; deliberate resume continues the remaining images",()=>{
                 var (first,before)=Start();
                 AwaitPrefix(before);
-                var intended=surface.FixtureFocus;
+                var intended=PeerRead(surface,()=>surface.FixtureFocus);
                 try {
-                    surface.FixtureFocus=new(201,202,2);
+                    PeerAction(surface,()=>surface.FixtureFocus=new(201,202,2));
                     PumpUntil(()=>!hub.Busy);
                     CheckOrder(first,before,2);
                     Require(hub.Snapshot.Batch?.Detail.Contains("focus",StringComparison.OrdinalIgnoreCase)==true,"Missing focus interruption reason");
-                } finally{surface.FixtureFocus=intended;}
+                } finally{PeerAction(surface,()=>surface.FixtureFocus=intended);}
                 Resume();
                 Completed(first,before);
             });
@@ -186,12 +226,12 @@ internal static partial class ClipboardPipelineTests
                 var (first,before)=Start();
                 // Hold the receiver between commands so this checks cancel
                 // semantics even if the fixture UI is briefly descheduled.
-                surface.FixtureBatchDelay=(ms,ct)=>surface.Pastes.Count>=before+2
+                surface.FixtureBatchDelay=(ms,ct)=>PeerPastes(surface).Count>=before+2
                     ?Task.Delay(Timeout.Infinite,ct):Task.Delay(ms,ct);
                 try {
                     AwaitPrefix(before);
                     hub.CancelBatch("Cancelled by user");
-                    PumpUntil(()=>!hub.Busy&&!surface.Controller.CollectionBusy);
+                    PumpUntil(()=>!hub.Busy&&!PeerRead(surface,()=>surface.Controller.CollectionBusy));
                     CheckOrder(first,before,2);
                     Require(hub.Slots==8,"Cancel cleared the collection");
                     var write=hub.Flush();
@@ -203,11 +243,11 @@ internal static partial class ClipboardPipelineTests
             Test("Reconnect resolves the prior receiver receipt and resumes exactly once",()=>{
                 var (first,before)=Start();
                 AwaitPrefix(before);
-                surface.Controller.Disconnect();
+                PeerAction(surface,()=>surface.Controller.Disconnect());
                 PumpUntil(()=>!hub.Busy&&!hub.Surface.Available);
                 CheckOrder(first,before,2);
                 Require(hub.Slots==8,"Disconnect cleared the collection");
-                surface.Controller.Connect();
+                PeerAction(surface,()=>surface.Controller.Connect());
                 PumpUntil(()=>hub.Surface.Available);
                 Resume();
                 Completed(first,before);
@@ -215,7 +255,7 @@ internal static partial class ClipboardPipelineTests
             Test("A paste used to check a still-active receipt never dispatches another command",()=>{
                 var (first,before)=Start();
                 var release=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-                surface.FixtureBatchDelay=(ms,ct)=>surface.Pastes.Count>=before+2?release.Task:Task.Delay(ms,ct);
+                surface.FixtureBatchDelay=(ms,ct)=>PeerPastes(surface).Count>=before+2?release.Task:Task.Delay(ms,ct);
                 try {
                     AwaitPrefix(before);
                     hub.SendInput(DeviceSlots.Surface,new(){Kind="release"});
@@ -247,7 +287,7 @@ internal static partial class ClipboardPipelineTests
             Test("An ambiguous third command is never automatically replayed",()=>{
                 var (first,before)=Start();
                 AwaitPrefix(before);
-                surface.FailNextPaste=true;
+                PeerAction(surface,()=>surface.FailNextPaste=true);
                 PumpUntil(()=>!hub.Busy);
                 Require(hub.Snapshot.Batch is {Issued:2,Prepared:3},"Expected an ambiguous third command");
                 PrepareResume();
@@ -256,9 +296,11 @@ internal static partial class ClipboardPipelineTests
                 PumpUntil(()=>!hub.Busy&&hub.DebugState.Contains("partially issued",StringComparison.Ordinal));
                 CheckOrder(first,before,2);
                 Require(hub.Slots==8&&hub.Snapshot.Batch?.Prepared==3,"Ambiguous journal was cleared or replayed");
+                var old=hub.Surface.Connection;
                 hub.Retry(hub.Snapshot.Entries[2].Id);
                 hub.Shortcut(ShortcutAction.Paste);
                 Completed(first,before);
+                Require(old!=null&&old==hub.Surface.Connection&&old.Connected,"Connection replaced on manual retry");
             });
         }
 

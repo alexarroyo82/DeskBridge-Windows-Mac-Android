@@ -212,9 +212,24 @@ internal static partial class ClipboardPipelineTests
             });
             Test("Fresh collection does not count completed recovery and restart clearly labels valid active images",()=> {
                 Remote(false);host.Controller.ShortcutForTest(ShortcutAction.CaptureScreen,false);PumpUntil(()=>host.Controller.CollectionCount==1);host.Controller.ClearCollection();Check(host.Controller.CollectionCount==0&&host.Controller.StateForTest.Recovery is not null);Pump(host.Controller.FlushCollection().ContinueWith(_=>true));
+                // The unrelated restart pair has its own STA. Keep both
+                // original peers alive and require an unbroken connection.
+                var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var worker=new Thread(()=>{
+                    try{
+                        void RunRestart(){
                 string folder=Path.Combine(root,"restart");
                 using(var first=new Node("Host",folder,false)) {first.Controller.ShortcutForTest(ShortcutAction.CaptureScreen,false);PumpUntil(()=>first.Controller.CollectionCount==1);Pump(first.Controller.FlushCollection().ContinueWith(_=>true));}
                 using var reopened=new Node("Host",folder,false);Check(reopened.Controller.CollectionCount==1&&reopened.Controller.StateForTest.Origin=="Restart"&&reopened.View.CounterForTest.Label.Contains("restored collection"));reopened.Copy(new(Text:"clipboard independent"));reopened.Controller.ClearCollection();Check(reopened.Controller.CollectionCount==0&&reopened.Current().Text=="clipboard independent");
+                        }
+                        RunRestart();done.SetResult(true);
+                    }catch(Exception e){done.SetException(e);}
+                }){IsBackground=true};
+                worker.SetApartmentState(ApartmentState.STA);
+                long began=Environment.TickCount64;worker.Start();
+                Pump(done.Task);
+                Console.WriteLine("Restart workload ms "+(Environment.TickCount64-began));
+                Check(worker.Join(1500)&&hp.Connected&&cp.Connected&&!hr.IsCompleted&&!cr.IsCompleted);
             });
             Test("Delayed publication, repeated mouse clicks and orphan PNG chunks cannot restart or corrupt FIFO",()=> {
                 Remote(false);string stale=Guid.NewGuid().ToString();cp.Send(new(){Kind="clip-intent",Id=stale,Revision=host.Controller.StateForTest.LastCaptureSequence});PumpUntil(()=>hostSeen.ContainsKey("clip-intent"+stale));

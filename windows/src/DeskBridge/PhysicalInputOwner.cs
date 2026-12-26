@@ -17,6 +17,7 @@ internal sealed class PhysicalInputOwner(RecoveryChannel channel, bool synthetic
     private bool hooksReady;
     private bool shortcutSeedNeeded;
     private int physicalHeld;
+    private bool uncertainRelease;
     private bool measure;
     private int hookDepth;
     private LocalTurn turn;
@@ -317,6 +318,7 @@ internal sealed class PhysicalInputOwner(RecoveryChannel channel, bool synthetic
             }
             held[i]=default;
         }
+        if(!clean)uncertainRelease=true;
         return clean;
     }
 
@@ -551,6 +553,14 @@ internal sealed class PhysicalInputOwner(RecoveryChannel channel, bool synthetic
             if(keyHook!=0)Native.UnhookWindowsHookEx(keyHook);
             GC.KeepAlive(mouse);GC.KeepAlive(keyboard);
             if(!synthetic)desktop=Native.InteractiveDesktop();
+            // Evidence for automatic recovery is stricter than the manual
+            // restart policy. Never infer an empty ledger from a forced exit.
+            bool neutral=channel.Stop==RecoveryStop.UiExpired&&hooksReady&&desktop&&physicalHeld==0&&
+                !uncertainRelease&&!shortcuts.PendingKeys&&replay.Count==0&&
+                !consumedKeys.Contains(true)&&!consumedButtons.Contains(true)&&
+                !localKeys.Contains(true)&&!localButtons.Contains(true)&&
+                !mobileKeys.Any(f=>f.Kind!=0)&&!mobileButtons.Any(f=>f.Kind!=0)&&
+                !replayKeys.Any(f=>f.Kind!=0)&&channel[RecoveryField.WheelCleanupPending]==0;
             bool cleaned=ReleaseLocalHolds();
             cleaned &= Release(replayKeys,localKeys);
             replay.Clear();
@@ -559,6 +569,7 @@ internal sealed class PhysicalInputOwner(RecoveryChannel channel, bool synthetic
             // mapping into a continuing process. The coordinator verifies the
             // retained process handle and independently escalates if exit stalls.
             if(!wheelSender.JoinedWithin(50))Environment.Exit(WheelRetirementExit);
+            if(neutral&&cleaned)channel[RecoveryField.NeutralExit]=1;
             channel[RecoveryField.BrokerExited]=1;
             NativeInputTiming.Current=null;
         }

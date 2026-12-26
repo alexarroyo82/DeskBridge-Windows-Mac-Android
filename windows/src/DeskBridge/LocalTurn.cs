@@ -86,7 +86,7 @@ internal sealed unsafe partial class RecoveryChannel
     private static void CheckLayout()
     {
         if(1024+2*Capacity*sizeof(BrokerFrame)>TrialOffset || TrialOffset+sizeof(TrialData)>TurnOffset || TurnOffset+sizeof(LocalTurn)>Bytes ||
-            ((int)RecoveryField.WheelEpoch+1)*sizeof(long)>1024)
+            ((int)RecoveryField.NeutralExit+1)*sizeof(long)>1024)
             throw new InvalidOperationException("Invalid private input section layout");
     }
     internal void LocalQueueState(long now,out long depth,out long oldestAge)

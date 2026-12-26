@@ -66,6 +66,34 @@ internal static partial class ClipboardPipelineTests
             Test("Fifteen mixed captures paste once in strict request order",()=>{var expected=new List<byte>();for(int i=0;i<15;i++){string slot=i%3==0?DeviceSlots.Desktop:i%3==1?DeviceSlots.Surface:DeviceSlots.Mac;hub.SelectForTest(slot);expected.Add((byte)(slot==DeviceSlots.Desktop?++host.Scene:slot==DeviceSlots.Surface?++surface.Scene:++mac.Scene));if(slot==DeviceSlots.Desktop)host.Scene--;else if(slot==DeviceSlots.Surface)surface.Scene--;else mac.Scene--;hub.Shortcut(ShortcutAction.CaptureScreen);PumpUntil(()=>hub.Count==i+1);}
                 Check(hub.Count==15);hub.Shortcut(ShortcutAction.CaptureScreen);Check(hub.Slots==15);hub.SelectForTest(DeviceSlots.Mac);int before=mac.Pastes.Count;hub.Shortcut(ShortcutAction.Paste);PumpUntil(()=>hub.Count==0&&!hub.Busy,30000);Check(mac.Pastes.Count==before+15&&mac.Pastes.Skip(before).Select(p=>p.Image!.Pixels[0]).SequenceEqual(expected));
             });
+            Test("20 mixed captures refuse a legacy target intact and deliver to a capable receiver",()=>{
+                var peer=hub.Mac.Connection;
+                var original=hub.Mac.CollectionCapacity;
+                Check(original==20&&hub.Surface.CollectionCapacity==20);
+                hub.Mac.CollectionCapacity=15;
+                host.Config.CollectionLimit=20;hub.Preferences();
+                try {
+                    var expected=new List<byte>();
+                    for(int i=0;i<20;i++){
+                        if(i==15)PumpUntil(()=>mac.Controller.CollectionCount==15);
+                        string slot=i>=15?DeviceSlots.Surface:i%3==0?DeviceSlots.Desktop:i%3==1?DeviceSlots.Surface:DeviceSlots.Mac;
+                        hub.SelectForTest(slot);
+                        expected.Add((byte)(1+(slot==DeviceSlots.Desktop?host.Scene:slot==DeviceSlots.Surface?surface.Scene:mac.Scene)));
+                        hub.Shortcut(ShortcutAction.CaptureScreen);PumpUntil(()=>hub.Count==i+1);
+                    }
+                    hub.SelectForTest(DeviceSlots.Mac);int before=mac.Pastes.Count;
+                    Check(mac.Controller.CollectionCount==15&&hub.Count==20);
+                    hub.Shortcut(ShortcutAction.Paste);
+                    PumpUntil(()=>!hub.Busy&&hub.DebugState.Contains("supports 15 images"));
+                    Check(hub.Count==20&&mac.Pastes.Count==before&&hub.Mac.Connection==peer&&hub.Mac.Available);
+                    hub.Mac.CollectionCapacity=original;
+                    hub.Preferences();PumpUntil(()=>mac.Controller.CollectionCount==20);
+                    hub.Shortcut(ShortcutAction.Paste);PumpUntil(()=>hub.Count==0&&!hub.Busy,40000);
+                    Check(mac.Pastes.Skip(before).Select(p=>p.Image!.Pixels[0]).SequenceEqual(expected)&&hub.Mac.Connection==peer);
+                } finally {
+                    host.Config.CollectionLimit=15;hub.Mac.CollectionCapacity=original;hub.Preferences();
+                }
+            });
             Test("Inactive Mac disconnect leaves Surface connected and usable",()=>{hub.SelectForTest(DeviceSlots.Surface);mac.Controller.Disconnect();PumpUntil(()=>!hub.Mac.Available);Check(hub.Surface.Available&&surface.Controller.Connected);hub.SendInput(DeviceSlots.Surface,new(){Kind="key",Code=65,Down=true});PumpUntil(()=>surface.InputLedger.PendingRelease);hub.SelectForTest(DeviceSlots.Desktop);PumpUntil(()=>!surface.InputLedger.PendingRelease);});
             Test("Wrong Surface secret cannot enroll on Mac slot",()=>{mac.Config.PairingCode=host.Config.PairingCode;mac.Controller.Connect();var end=Environment.TickCount64+1600;while(Environment.TickCount64<end){Application.DoEvents();Thread.Sleep(2);}Check(!hub.Mac.Available&&hub.Surface.Available);mac.Controller.Disconnect();mac.Config.PairingCode=host.Config.MacPairingCode;});
             Test("Mac reconnect restores its own geometry without resetting Surface",()=>{mac.Controller.Connect();PumpUntil(()=>hub.Mac.Available,10000);Check(hub.Surface.Available&&host.View.Arrangement.Regions.Count()==2);});

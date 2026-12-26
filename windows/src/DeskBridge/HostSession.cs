@@ -10,8 +10,10 @@ internal sealed class HostSession(string slot)
     internal string Lease="",Profile="";
     internal readonly SessionGate Gate=new();
     internal bool Suspended,Hello,LayoutCapable,IdentifyCapable;
+    internal bool ReceiptCapable;
     internal List<DisplayInfo> Displays=[];
     internal PoolGrant? FileGrant; internal long FilesEpoch; internal bool FilesCapable;
+    internal int CollectionCapacity=15;
     internal bool Available=>Connection?.Connected==true&&Hello&&!Suspended;
     internal bool Send(Packet p)=>Connection?.Send(p)==true;
     internal readonly ClipboardImageReceiver ClipboardImage=new();
@@ -28,7 +30,7 @@ internal sealed class HostSession(string slot)
     internal readonly SemaphoreSlim Upload=new(1);
     internal void Reset()
     {
-        Connection=null;Lease="";Profile="";Gate.Reset();Hello=false;Suspended=false;LayoutCapable=false;IdentifyCapable=false;ClipboardImage.Reset();Captures.Clear();
+        Connection=null;Lease="";Profile="";Gate.Reset();Hello=false;Suspended=false;LayoutCapable=false;IdentifyCapable=false;ReceiptCapable=false;ClipboardImage.Reset();Captures.Clear();
         foreach(var a in ImageAcks.Values)a.TrySetResult(false);ImageAcks.Clear();
         foreach(var a in Ready.Values)a.TrySetResult(false);Ready.Clear();
         foreach(var a in Probes.Values)a.TrySetResult(false);Probes.Clear();

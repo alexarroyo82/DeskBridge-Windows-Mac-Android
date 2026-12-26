@@ -38,6 +38,13 @@ internal static partial class ClipboardPipelineTests
                 Console.WriteLine("FAIL "+name+": "+e.Message);
             } finally{debug=null;}
         }
+        Test("Custom virtual Host and Surface scales keep physical entry, return and local ownership",right,100,s=>{
+            s.ResizeForTest();
+            s.LocalMoves(new(2800,420),new(2559,420),new(2,420));
+            s.Enter(new(0,420),primary);
+            s.ReleaseFromSurface(20,0,primary);
+            s.CheckHeight();
+        });
         Test("Portrait right → primary → Surface → primary → portrait right",right,100,s=>{
             s.LocalMoves(new(2800,420),new(2559,420),new(2,420));
             s.Enter(new(0,420),primary);
@@ -238,6 +245,14 @@ internal static partial class ClipboardPipelineTests
             WaitForMoves();
             VerifyEntry(entering,local,prior);
         }
+
+        internal void ResizeForTest()
+        {
+            var panel=host.View.Arrangement;
+            Expect(panel.SetVirtual(0,.75,0,0)&&panel.SetVirtual(-1,.75,-1350,100),"Scale rejected");
+            hub.ApplyLayout(false);
+        }
+        internal void CheckHeight()=>Expect(Math.Abs(cursor.Y-420)<=1,"Scaled return changed physical height");
 
         private void VerifyEntry(DisplayInfo entering,long local,int prior)
         {

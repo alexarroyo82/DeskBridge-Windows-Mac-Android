@@ -21,7 +21,20 @@ internal static class Program
     private static int Run(string[] args)
     {
         bool fixture=Environment.GetEnvironmentVariable("DESKBRIDGE_FIXTURE_ONLY")=="1";
-        if(args is ["--capture-route-test",var captureRoot,var captureMode] && captureMode is "normal" or "motion" or "press" or "bulk" or "large")
+        if(args is ["--capture-route-test",var captureRoot,var captureMode] && captureMode is "normal" or "motion" or "press" or "bulk" or "large"
+            or "local-0" or "local-6" or "local-12" or "surface-0" or "surface-6" or "surface-12"
+            or "surface-20" or "local-20" or "surface-20-control" or "local-20-control"
+            or "paste-0" or "paste-6" or "paste-12" or "paste-20" or "fifteen-6" or "twenty-6" or "cache-20"
+            or "paste-6-cpu" or "paste-12-cpu" or "paste-20-cpu" or "surface-12-cpu-control" or "surface-20-cpu-control"
+            or "paste-12-burst" or "surface-12-burst-control" or "paste-20-burst" or "surface-20-burst-control"
+            or "loss-0-control" or "loss-12-burst-control" or "loss-20-burst-control"
+            or "recover-ui" or "recover-wire" or "recover-lock" or "recover-stop" or "recover-pending"
+            or "recover-limit" or "recover-supervisor" or "recover-released"
+            or "turn-cancel" or "turn-ticket" or "turn-start" or "turn-stop" or "turn-cpu" or "recover-projection" or "recover-projection-order" or "recover-proof" or "recover-missing" or "recover-legacy" or "recover-newhold"
+            or "recover-crossed" or "recover-rapid" or "recover-afterlock"
+            or "recover-budget" or "recover-clientlock" or "recover-auth" or "recover-manual"
+            or "surface-6-screen" or "local-6-screen" or "surface-watchdog"
+            or "surface-0-wide-control" or "surface-12-wide-burst-control")
             return fixture?ClipboardPipelineTests.RunCaptureRoute(captureRoot,captureMode):64;
         if(args is ["--window-continuity-test",var windowOutput])
             return fixture?ClipboardPipelineTests.RunWindowContinuity(windowOutput):64;

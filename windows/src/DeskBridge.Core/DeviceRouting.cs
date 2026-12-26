@@ -25,11 +25,11 @@ public static class DeviceEdges
         else return false;
         return true;
     }
-    public static bool Reachable(IReadOnlyList<Box> hosts,IReadOnlyList<RemoteRegion> remotes)
+    public static bool Reachable(IReadOnlyList<Box> hosts,IReadOnlyList<RemoteRegion> remotes,Func<Box,bool>? exposed=null)
     {
         var reached=new HashSet<int>();
         for(int pass=0;pass<remotes.Count;pass++)for(int i=0;i<remotes.Count;i++)
-            if(hosts.Any(h=>Touches(h,remotes[i].Map))||reached.Any(j=>Touches(remotes[j].Map,remotes[i].Map)))reached.Add(i);
+            if((exposed?.Invoke(remotes[i].Map)??hosts.Any(h=>Touches(h,remotes[i].Map)))||reached.Any(j=>Touches(remotes[j].Map,remotes[i].Map)))reached.Add(i);
         return reached.Count==remotes.Count;
     }
 }

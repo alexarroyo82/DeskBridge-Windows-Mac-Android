@@ -115,7 +115,7 @@ internal static partial class ClipboardPipelineTests
             wire[RecoveryField.AppPhase]=(long)node.View.WindowState|(node.View.Visible?4L:0);
             wire[RecoveryField.AppInnerMembership]=files is null?-1:(long)files.WindowState|(files.Visible?4L:0);
             wire[RecoveryField.LifeReady]=1;
-            wire[RecoveryField.LifeIo]=viewport.Controls[0].Width==
+            wire[RecoveryField.LifeIo]=viewport.Bounds==node.View.ClientRectangle&&viewport.Controls[0].Width==
                 Math.Max(1,viewport.ClientSize.Width-SystemInformation.VerticalScrollBarWidth)?1:0;
             wire[RecoveryField.LifeSharing]=engine.Started?1:0;
             var peer=host?hub!.Surface.Connection:(PeerConnection?)peerField.GetValue(engine);
@@ -138,7 +138,10 @@ internal static partial class ClipboardPipelineTests
             wire[RecoveryField.TestWakeRuns]=Math.Max(mainProbe.MaxSizeUs,filesProbe?.MaxSizeUs??0);
             if(hub?.RecoveryForTest is {} broker){
                 var ring=broker.Channel;
-                wire[RecoveryField.TestBrokerMode]=(long)ring.Stop;
+                // A preliminary watchdog trip is a failed window run even if
+                // later Connect replaces the owner and appears healthy.
+                if(wire[RecoveryField.TestBrokerMode]!=(long)RecoveryStop.UiExpired)
+                    wire[RecoveryField.TestBrokerMode]=(long)ring.Stop;
                 wire[RecoveryField.BrokerPid]=ring[RecoveryField.BrokerPid];
                 wire[RecoveryField.FrameAge]=Environment.TickCount64-ring[RecoveryField.Ui];
                 wire[RecoveryField.Route]=ring[RecoveryField.Route];
@@ -254,6 +257,7 @@ internal static partial class ClipboardPipelineTests
                     host[RecoveryField.AppHostWindow]==hostWindow.ToInt64()&&client[RecoveryField.AppHostWindow]==clientWindow.ToInt64(),
                     "A process signaled or the main HWND changed after "+action);
                 Expect(host[RecoveryField.LifeFaultEntered]==0&&client[RecoveryField.LifeFaultEntered]==0,"A UI callback failed after "+action);
+                Expect(host[RecoveryField.TestBrokerMode]==0,"Input authority stopped during "+action);
                 if(connected){
                     long before=client[RecoveryField.TestApplied];
                     Command(host,WindowCommand.KeyPair);
@@ -309,7 +313,9 @@ internal static partial class ClipboardPipelineTests
                         Thread.Sleep(16);
                     }
                     PumpUntil(()=>wire[RecoveryField.LifeIo]==1);
-                    PumpFor(120);Verify(label+" native resize",connected);
+                    PumpFor(120);
+                    Expect(wire[RecoveryField.LifeIo]==1,"Settings viewport did not settle to the final client rectangle");
+                    Verify(label+" native resize",connected);
                 }
             }
 
@@ -549,7 +555,8 @@ internal static partial class ClipboardPipelineTests
             Cycle(client,cp,"Client main with Shared Files open",false,true);
             Cycle(host,hp,"Host Shared Files",true,true);Cycle(client,cp,"Client Shared Files",true,true);
             Expect(client[RecoveryField.TestResult]>0,"The real broker ring did not deliver the independent fixture wheel stream.");
-            HideShow(client,"Connected Client",true);HideShow(host,"Connected Host",true);
+            HideShow(client,"Connected Client",true);
+            for(int i=0;i<3;i++)HideShow(host,"Connected Host",true);
             host[RecoveryField.TestTraffic]=0;
             long queuedKeys=client[RecoveryField.TestApplied];
             if(heartbeatMode=="receiver"){

@@ -1,6 +1,7 @@
 #!/bin/bash
 set -Eeuo pipefail
 
+umask 077
 cd -P "$(dirname "$0")"
 if [[ "$(uname -s)" != Darwin || "$(uname -m)" != arm64 ]]; then
     echo "Build this source on Apple Silicon macOS." >&2
@@ -9,7 +10,7 @@ fi
 
 # Give each signed executable a new inode and keep generated files together.
 # Output from Apple tools and the self-test goes directly to Terminal.
-build_root=$(mktemp -d "$HOME/Library/Caches/DeskBridge-build237.XXXXXXXX")
+build_root=$(mktemp -d "$HOME/Library/Caches/DeskBridge-build238.XXXXXXXX")
 log="$build_root/native-build.log"
 printf 'Build folder: %s\n' "$build_root"
 phase="creating the milestone log"
@@ -50,11 +51,15 @@ mkdir -p "$app/Contents/MacOS"
 cp Info.plist "$app/Contents/Info.plist"
 begin "Swift compilation"
 "$compiler" -parse-as-library -import-objc-header "$PWD/DeskBridgeMac/FileDescriptors.h" -sdk "$sdk" -module-cache-path "$CLANG_MODULE_CACHE_PATH" \
-  -swift-version 5 -O -target arm64-apple-macos14.0 DeskBridgeMac/*.swift \
+  -swift-version 5 -j 2 -O -target arm64-apple-macos14.0 DeskBridgeMac/*.swift \
   -framework AppKit -framework CoreGraphics -framework ApplicationServices \
   -framework ScreenCaptureKit -framework Network -framework Security -framework CryptoKit \
   -framework ImageIO -framework UniformTypeIdentifiers -framework ServiceManagement -framework Carbon \
   -o "$app/Contents/MacOS/DeskBridgeMac"
+begin "preparing the native app icon"
+mkdir -p "$app/Contents/Resources" "$build_root/DeskBridge.iconset"
+xcrun swift -module-cache-path "$CLANG_MODULE_CACHE_PATH" ../package/Artwork.swift ../package/DeskBridge.ico "$build_root"
+iconutil -c icns "$build_root/DeskBridge.iconset" -o "$app/Contents/Resources/DeskBridge.icns"
 begin "ad-hoc signing"
 codesign --force --sign - --identifier local.deskbridge.mac2 "$app"
 begin "strict signature verification"
@@ -63,7 +68,7 @@ begin "native self-test"
 "$app/Contents/MacOS/DeskBridgeMac" --self-test "$PWD/Tests/ProtocolVectors.json"
 
 begin "packaging the tested app"
-archive="$build_root/DeskBridge-2.3.0-mac237-macos-arm64.zip"
+archive="$build_root/DeskBridge-2.5.0-mac238-macos-arm64.zip"
 partial="$build_root/verified-app.partial.zip"
 ditto -c -k --sequesterRsrc --keepParent "$app" "$partial"
 digest=$(shasum -a 256 "$partial")

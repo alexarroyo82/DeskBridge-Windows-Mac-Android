@@ -52,6 +52,7 @@ public sealed record CollectionState
     public List<ScreenshotEntry> Entries {get;set;}=[];
     public CollectionBatch? Batch {get;set;}
     public bool Enabled {get;set;}=true;
+    public int Limit {get;set;}=15;
     public int BudgetMiB {get;set;}=256;
     public int PasteDelayMs {get;set;}=1000;
     public bool AutoClear {get;set;}=true;
@@ -63,7 +64,7 @@ public sealed record CollectionState
 }
 public sealed class ScreenshotCollection
 {
-    public const int MaxCount=15;
+    public const int MaxCount=20;
     public const int ProtocolVersion=8;
     public CollectionState State {get;}
     private long sequence;
@@ -89,7 +90,7 @@ public sealed class ScreenshotCollection
     {
         if(!State.Enabled)throw new InvalidOperationException("Screenshot collection is disabled.");
         if(Busy)throw new InvalidOperationException("A batch is pending. Cancel it before capturing more screenshots.");
-        if(State.Entries.Count>=MaxCount)throw new InvalidOperationException("Screenshots: 15/15. Clear the collection before capturing more.");
+        if(State.Entries.Count>=State.Limit)throw new InvalidOperationException($"Screenshots: {State.Entries.Count}/{State.Limit}. Clear the collection before capturing more.");
         if(sequence>=State.HighWater)throw new InvalidOperationException("Sequence reservation exhausted; restart DeskBridge safely.");
         var entry=new ScreenshotEntry {Sequence=++sequence,Device=device,SourceProfile=sourceProfile};State.Entries.Add(entry);State.UseScreenshots=true;State.LastCaptureSequence=entry.Sequence;return entry;
     }
@@ -199,7 +200,7 @@ public sealed class ScreenshotCollection
     {
         if(state.StoredEntries().Any(e=>e.SourceProfile.Length>0&&!Guid.TryParse(e.SourceProfile,out _))||state.Batch is {} profileBatch&&profileBatch.TargetProfile.Length>0&&!Guid.TryParse(profileBatch.TargetProfile,out _))throw new InvalidDataException("Invalid Mac account provenance");
         if(state.StateRevision<0||state.AuthoritySession.Length>0&&!Guid.TryParse(state.AuthoritySession,out _)||state.Origin is not ("Fresh" or "Restart" or "Recovery"))throw new InvalidDataException("Invalid collection provenance.");
-        if(!Guid.TryParse(state.CollectionId,out _)||state.Entries.Count>MaxCount||state.BudgetMiB is <64 or >1024||state.PasteDelayMs is <500 or >10000)throw new InvalidDataException("Invalid collection state.");
+        if(!Guid.TryParse(state.CollectionId,out _)||state.Entries.Count>MaxCount||state.Limit is <1 or >MaxCount||state.BudgetMiB is <64 or >1024||state.PasteDelayMs is <500 or >10000)throw new InvalidDataException("Invalid collection state.");
         if(state.Entries.Any(e=>!Guid.TryParse(e.Id,out _)||e.Sequence<=0||e.Device.Length>100||e.Error.Length>1000||e.State is not ("Pending" or "Captured" or "Failed")||e.Bytes is <0 or >ClipboardImages.MaxEncodedBytes)||state.Entries.Select(e=>e.Id).Distinct().Count()!=state.Entries.Count||state.Entries.Select(e=>e.Sequence).Distinct().Count()!=state.Entries.Count)throw new InvalidDataException("Invalid screenshot entries.");
         if(state.Batch is {} b&&(!Guid.TryParse(b.Id,out _)||b.Entries.Count>MaxCount||b.Entries.Distinct().Count()!=b.Entries.Count||b.Entries.Any(id=>!state.Entries.Any(e=>e.Id==id))||b.Issued<0||b.Issued>b.Entries.Count||b.Read<0||b.Read>b.Issued||b.Detail.Length>2000))throw new InvalidDataException("Invalid batch journal.");
         if(state.Recovery is {} r&&(!Guid.TryParse(r.BatchId,out _)||r.Entries.Count is <1 or >MaxCount||r.Entries.Any(e=>e.State!="Captured"||!Guid.TryParse(e.Id,out _)||e.Bytes>ClipboardImages.MaxEncodedBytes)||r.Entries.Select(e=>e.Id).Distinct().Count()!=r.Entries.Count))throw new InvalidDataException("Invalid recovery batch.");

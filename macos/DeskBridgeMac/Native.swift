@@ -21,7 +21,7 @@ enum MacScreens {
             let b = CGDisplayBounds(id)
             return ["Id": String(id), "Name": "Mac · Display \(i + 1)", "Bounds": ["X": b.origin.x, "Y": b.origin.y, "Width": b.width, "Height": b.height], "DpiX": 96, "DpiY": 96, "Primary": id == CGMainDisplayID()]
         }
-        return Message("hello", ["FilesVersion": 1, "Code": 10, "Text": "DB2:Mac", "Id": profile, "Displays": displays])
+        return Message("hello", ["CollectionCapacity": CollectionPolicy.maximum, "FilesVersion": 1, "Code": 10, "Text": "DB2:Mac", "Id": profile, "Displays": displays])
     }
     static func geometry() -> String {
         let value = hello(profile: "").values["Displays"] ?? []

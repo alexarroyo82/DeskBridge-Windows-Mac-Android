@@ -28,6 +28,8 @@ internal sealed partial class HostEngine : IDisposable
     private CollectionState State=>collection.State;
     private readonly BatchDelivery delivery;
     private readonly System.Windows.Forms.Timer timer=new(){Interval=100};
+    private bool collectionPending;
+    private string? routeStatusPending,connectionStatusPending,mobileStatusPending;
     private InputCapture? input;
     private List<DisplayInfo> locals;
     private bool paused,suspended,pasting;
@@ -54,7 +56,7 @@ internal sealed partial class HostEngine : IDisposable
     private long pasteGeneration;
     private long manualMirrorThrough;
     private readonly DiagnosticLog diagnostics;
-    internal bool Started=>network is not null||connectWhenReady;
+    internal bool Started=>network is not null||connectWhenReady||pendingRestart!=null||arm is {Connect:true};
     internal bool Connected=>Sessions.Any(s=>s.Available);
     internal bool UiProgressAllowed=>nativeClipboardDepth==0;
     internal bool StartupReady(bool needsNetwork)=>ready&&(!needsNetwork||(Started&&Volatile.Read(ref listening)==3&&
@@ -80,7 +82,7 @@ internal sealed partial class HostEngine : IDisposable
         mobileDiagnostics=new(Path.Combine(os.VaultRoot??Settings.Folder,"mobile-connections.jsonl"));
         locals=os.Displays();clipboardSequence=os.Sequence();
         delivery=new(view.Handle,os.Batch);delivery.Published=()=>clipboardSequence=os.Sequence();delivery.Cleaned=()=>clipboardSequence=os.Sequence();
-        physicalPump.Tick+=(_,_)=>RecoveryTick();
+        physicalPump.Tick+=(_,_)=>{if(arm!=null)CheckArm();else RecoveryTick();};
         if(os.NativeInput) {Native.AddClipboardFormatListener(view.Handle);Native.WTSRegisterSessionNotification(view.Handle,0);}
         RefreshLayout();view.ConnectionChanged("Opening screenshot collection…",false);
         timer.Tick+=(_,_)=>Tick();
@@ -89,14 +91,14 @@ internal sealed partial class HostEngine : IDisposable
     private async Task InitializeVault(string path)
     {
         bool enabled=settings.CollectScreenshots,autoClear=settings.AutoClearScreenshots;
-        int budget=settings.CollectionBudgetMiB,delay=settings.BatchPasteDelayMs;
+        int limit=settings.CollectionLimit,budget=settings.CollectionBudgetMiB,delay=settings.BatchPasteDelayMs;
         try {
             var restored=await Task.Run(()=>{
                 var storage=new ScreenshotVault(path);
                 var loaded=new ScreenshotCollection(storage.Load());
                 loaded.StartSession();
                 var state=loaded.State;
-                state.Enabled=enabled;state.AutoClear=autoClear;state.BudgetMiB=budget;state.PasteDelayMs=delay;
+                state.Enabled=enabled;state.AutoClear=autoClear;state.Limit=limit;state.BudgetMiB=budget;state.PasteDelayMs=delay;
                 if(state.Batch is {Remote:false} batch&&storage.Receipt(batch.Id) is {} receipt) {
                     if(ScreenshotCollection.IsActive(receipt.State))receipt.State="Uncertain";
                     loaded.ReconcileReceipt(batch.Id,receipt);
@@ -168,32 +170,82 @@ internal sealed partial class HostEngine : IDisposable
     {
         FlightRecorder.Note(FlightId.Collection,Count,reservedImages.Count,captureJobs.Count,State.LastCaptureSequence);
         diagnostics.Record("collection-count","Host",count:Count,sequence:State.LastCaptureSequence);
-        State.StateRevision++;view.CollectionChanged(State,notice.Length>0?notice:State.Batch?.Detail??$"Collecting: {Count}/15.",Busy);
+        State.StateRevision++;
+        // Publish authority and wire revisions immediately. Only the Host's
+        // visual projection can be superseded by a more recent revision.
+        view.SetCollectionState(State,Busy);
+        collectionPending=true;
+        // Waiting, staging and receipts are on the paste path too. Render
+        // only the latest view on the maintenance tick, even during a batch.
+        if(!timer.Enabled)PresentCollection();
         if(input is not null)input.Shortcuts.BatchPastePending=State.Enabled&&State.UseScreenshots&&Slots>0;
         foreach(var s in Sessions.Where(s=>s.Hello))SendSnapshot(s);
         PublishMobile();
+    }
+    private void PresentCollection()
+    {
+        collectionPending=false;
+        using var operation=UiOperation(Op.Status);
+        view.CollectionChanged(State,notice.Length>0?notice:State.Batch?.Detail??
+            (State.Enabled?"Collecting screenshots.":"Automatic screenshot collection is off."),Busy);
     }
     private void SendSnapshot(HostSession s)
     {
         // Protocol 8's Client/Host labels are a per-recipient projection. The
         // durable Host journal retains the real source slot, IDs and sequences.
+        // Legacy clients reject larger journals. Never advertise a partial batch.
+        if(State.Entries.Count>s.CollectionCapacity)return;
         var snapshot=Clone(State);
+        if(snapshot.Recovery?.Entries.Count>s.CollectionCapacity)snapshot.Recovery=null;
         snapshot.Entries=snapshot.Entries.Select(e=>e with {Device=e.Device==s.Slot?"Client":"Host"}).ToList();
         if(snapshot.Recovery is {} r)snapshot.Recovery=r with {Entries=r.Entries.Select(e=>e with {Device=e.Device==s.Slot?"Client":"Host"}).ToList()};
         s.Send(CollectionWire.State(snapshot));
     }
-    private void Status(string? detail=null)=>view.ConnectionChanged(detail??$"Connected · Desktop · Surface: {(Surface.Available?"ready":"offline")} · Mac: {(Mac.Available?"ready":"offline")} · Active: {active}",Started);
-    internal void Connect()
+    private void Status(string? detail=null)
     {
+        routeStatusPending=null;
+        string message=detail??$"Connected · Desktop · Surface: {(Surface.Available?"ready":"offline")} · Mac: {(Mac.Available?"ready":"offline")} · Active: {active}";
+        if(timer.Enabled)connectionStatusPending=message;
+        else if(!disposed)view.ConnectionChanged(message,Started);
+    }
+    internal void Connect()=>ConnectCore(false);
+    private void ConnectCore(bool automatic)
+    {
+        CancelRestart();
         if(!ready){connectWhenReady=!initialization.IsCompleted;return;}
-        if(!StartRecovery(true)){
+        if(!automatic){
+            if(arm is {Connect:true})return;
+            if(UsesRecovery&&recovery is {} prior&&prior.Channel.Stop!=RecoveryStop.None&&!prior.CanReplace){
+                Status(prior.Finished?"Sharing stopped · input release could not be verified. Check local key and button state before manually restarting DeskBridge."
+                    :"Sharing stopped · previous input owner is retiring. Retry Connect after it exits.");
+                return;
+            }
+            var permit=os.Lifecycle?.PermitSharing();
+            DisconnectCore(true, GrantReason.Reconnect);
+            PrepareConnection();
+            if(UsesRecovery&&(recovery is null||recovery.Channel.Stop!=RecoveryStop.None)){
+                RequestArm(true,permit);
+                return;
+            }
+        }
+        OpenConnection(automatic);
+    }
+    private void PrepareConnection(){
+        using(var cert=settings.HostCertificate()){}settings.EnsureMacPairing();
+    }
+    private void OpenConnection(bool automatic,Func<bool>? permit=null)
+    {
+        if(!StartRecovery(true,automatic,permit)){
             Status(recovery is {Finished:true,CanReplace:false}
                 ?"Sharing stopped · input release could not be verified. Check local key and button state before manually restarting DeskBridge."
                 :"Sharing stopped · previous input owner is retiring. Retry Connect after it exits.");
             return;
         }
-        DisconnectCore(true, GrantReason.Reconnect);paused=false;suspended=!os.Interactive();
-        using(var cert=settings.HostCertificate()){}settings.EnsureMacPairing();
+        paused=false;suspended=!os.Interactive();
+        if(automatic&&suspended){paused=true;Status("Session unavailable · sharing stopped");return;}
+        recoveryAvailable=!automatic;
+        hadDesktop=false;
+        inputReceipts.ResetForConnect();
         var scope=recovery;
         network=scope is null?new():CancellationTokenSource.CreateLinkedTokenSource(scope.Token);var owner=network;
         int surfacePort=settings.Port,macPort=settings.MacPort;
@@ -284,10 +336,25 @@ internal sealed partial class HostEngine : IDisposable
                 await UI(()=> {if(network!=owner||!Current()||slot.Connection is {Connected:true}){os.CommunicationTrace?.Skipped();return;}Attach(slot,connection);bound=true;},"desktop attach")
                     .WaitAsync(TimeSpan.FromSeconds(2),token);
                 if(!bound)return;
-                await connection.Run(p=>UI(()=>{if(network==owner&&Current()&&slot.Connection==connection)Receive(slot,p);else os.CommunicationTrace?.Skipped();},p.Kind switch {"hello"=>"desktop hello","clip-ready"=>"clipboard probe reply","clip" or "clip-intent" or "clip-applied" or "image-chunk"=>"desktop clipboard",_=>"desktop other"})
-                    .WaitAsync(TimeSpan.FromSeconds(2),token),token,lease:Current);
+                await connection.Run(p=>{
+                    // Run has already verified framing and increasing wire sequence.
+                    // No UI queue, no callback on the physical owner and no retry.
+                    if(p.Kind=="input-released"){
+                        if(slot==Surface&&Current())inputReceipts.Accept(connection,p);
+                        return Task.CompletedTask;
+                    }
+                    return UI(()=>{if(network==owner&&Current()&&slot.Connection==connection)Receive(slot,p);else os.CommunicationTrace?.Skipped();},p.Kind switch {"hello"=>"desktop hello","clip-ready"=>"clipboard probe reply","clip" or "clip-intent" or "clip-applied" or "image-chunk"=>"desktop clipboard",_=>"desktop other"})
+                        .WaitAsync(TimeSpan.FromSeconds(2),token);
+                },token,lease:Current);
             }
-        }catch(Exception e) {if(!token.IsCancellationRequested)_=UI(()=>{if(network==owner)Status($"{slot.Slot}: {Error(e)}");});}
+        }catch(Exception e) {
+            // A bound peer gets one retirement notification. Do not run an
+            // extra settings layout ahead of revocation or overwrite a newer peer.
+            if(bound)FlightRecorder.Note(FlightId.DesktopWireClosed,slot==Surface?1:2,connection?.DiagnosticId??0,
+                token.IsCancellationRequested?1:e is PeerHeartbeatTimeoutException?2:e is EndOfStreamException?3:
+                e is SocketException?4:e is IOException?5:e is TimeoutException?6:7,e.HResult);
+            else if(!token.IsCancellationRequested)_=UI(()=>{if(network==owner&&slot.Connection==null)Status($"{slot.Slot}: {Error(e)}");});
+        }
         finally {
             Volatile.Write(ref retiring,1);
             if(connection is not null)scope?.Untrack(connection);
@@ -301,7 +368,8 @@ internal sealed partial class HostEngine : IDisposable
         if(s==Mac){s.Lease=Guid.NewGuid().ToString();p.SessionToken=s.Lease;}
         SendHello(s);
     }
-    private void SendHello(HostSession s)=>s.Send(new(){Kind="hello",Displays=locals,Code=s==Mac?10:8,Text="DB2:"+s.Slot,IdentifyVersion=LayoutView.IdentifyVersion});
+    private void SendHello(HostSession s)=>s.Send(new(){Kind="hello",Displays=locals,Code=s==Mac?10:8,Text="DB2:"+s.Slot,IdentifyVersion=LayoutView.IdentifyVersion,
+        InputReceiptVersion=s==Surface?InputReceipts.Version:0});
     private void ReleaseCapture(HostSession s,string id)
     {
         s.Captures.Remove(id);
@@ -313,27 +381,52 @@ internal sealed partial class HostEngine : IDisposable
     }
     private void AdvanceRoute()
     {
+        inputReceipts.EndRoute();
+        routeStatusPending=null;
         mobile?.RotateWheels();
         routeGeneration++;
     }
     private void Lost(HostSession s, GrantReason reason=GrantReason.DesktopEnded)
     {
+        if(s==Surface)inputReceipts.EndRoute();
         FlightRecorder.Note(FlightId.Session,s==Surface?1:2,s.Connection?.DiagnosticId??0,0,routeGeneration);
+        RevokeFiles(s,reason);s.CollectionCapacity=15;s.FilesCapable=false;
         if(active==s.Slot){input?.ReturnLocal();active=DeviceSlots.Desktop;AdvanceRoute();}
         if(State.Batch is {} b&&Target(b)==s.Slot&&Busy)CancelBatch(s.Slot+" disconnected");
         if(clipboardSource==s){incomingApplied?.TrySetResult(false);incomingApplied=null;incomingWork=Task.CompletedTask;clipboardEpoch++;clipboardIntent=null;clipboardSource=null;}
-        foreach(var e in State.Entries.Where(e=>e.Device==s.Slot&&e.State=="Pending"))collection.Fail(e.Id,"Source disconnected; reconnect to recover a cached result.");
-        RevokeFiles(s,reason);s.FilesCapable=false;ReleaseCaptures(s);s.Reset();_=Save();RefreshLayout();Publish();Status();
+        bool changed=false;
+        foreach(var e in State.Entries.Where(e=>e.Device==s.Slot&&e.State=="Pending")){
+            collection.Fail(e.Id,"Source disconnected; reconnect to recover a cached result.");changed=true;
+        }
+        ReleaseCaptures(s);s.Reset();
+        // The applied geometry did not change. Fence only this target now.
+        // Do not rebuild other portals from uncommitted editor positions.
+        input?.Regions.RemoveAll(r=>r.Device==s.Slot);
+        input?.Portals.RemoveAll(p=>p.Target==s.Slot);
+        if(changed){_=Save();Publish();}
+        else PublishMobile();
+        pendingLayoutView=null;
+        retirementPending=true;
+        if(!timer.Enabled)PresentRetirement();
+    }
+    private bool retirementPending;
+    private void PresentRetirement()
+    {
+        retirementPending=false;
+        PublishLayoutView();
+        Status();
     }
     internal void Disconnect()=>DisconnectCore(true, GrantReason.Disconnect);
     private void DisconnectCore(bool persist, GrantReason reason)
     {
+        CancelArm();CancelRestart();recoveryAvailable=false;
+        retirementPending=false;
         RevokeMobileGrant(reason);foreach(var slot in Sessions)RevokeFiles(slot,reason);connectWhenReady=false;
         if(!ready)return;
         mobileBindings=null;StopMobile();
         var old=network;network=null;
         if(old is not null){var pending=networkTask;_=Task.Run(async()=>{try{await old.CancelAsync();await pending;}catch(Exception){}finally{old.Dispose();}});}
-        CancelBatch("Sharing disconnected",persist);input?.ReturnLocal();active=DeviceSlots.Desktop;AdvanceRoute();
+        CancelBatchCore("Sharing disconnected",persist,false);input?.ReturnLocal();active=DeviceSlots.Desktop;AdvanceRoute();
         foreach(var s in Sessions){
             ReleaseCaptures(s);
             foreach(var e in State.Entries.Where(e=>e.Device==s.Slot&&e.State=="Pending"))
@@ -341,10 +434,20 @@ internal sealed partial class HostEngine : IDisposable
             s.Connection?.Retire();s.Reset();
         }
         if(persist)_=Save();
-        RefreshLayout();Publish();Status("Disconnected");
+        // Session authority and applied targets are already gone. Never
+        // rebuild or measure the settings layout from the physical pump.
+        input?.Regions.Clear();input?.Portals.Clear();pendingLayoutView=null;
+        if(!disposed){
+            if(timer.Enabled)availabilityPending=true;
+            else view.Arrangement.SetAvailability(false,false);
+            Publish();Status("Disconnected");
+        }
     }
     internal void SetPaused(bool value)
     {
+        if(value)CancelArm();
+        if(value&&recovery?.Channel.Stop==RecoveryStop.UiExpired)recoveryAvailable=false;
+        if(pendingRestart!=null){CancelRestart();Status("Sharing stopped · select Connect to resume");return;}
         if(!value&&UsesRecovery&&recovery?.Channel.Stop!=RecoveryStop.None){Connect();return;}
         if(value)input?.ReleaseMobile();
         if(value){RevokeMobileGrant(GrantReason.HostPause);foreach(var slot in Sessions)RevokeFiles(slot,GrantReason.HostPause);}paused=value;if(value){CancelBatch("Sharing paused");input?.ReturnLocal();active=DeviceSlots.Desktop;AdvanceRoute();}
@@ -357,6 +460,9 @@ internal sealed partial class HostEngine : IDisposable
     }
     private void Suspend(bool value)
     {
+        if(value&&recovery?.Channel.Stop==RecoveryStop.UiExpired)recoveryAvailable=false;
+        if(value)CancelArm();
+        if(value&&pendingRestart!=null){CancelRestart();Status("Session unavailable · sharing stopped");}
         if(suspended==value)return;if(value){RevokeMobileGrant(GrantReason.HostSuspend);foreach(var slot in Sessions)RevokeFiles(slot,GrantReason.HostSuspend);}suspended=value;clipboardSequence=os.Sequence();
         if(value)input?.ReleaseMobile();
         if(value){CancelBatch("Host session unavailable");input?.ReturnLocal();active=DeviceSlots.Desktop;clipboardEpoch++;capturePublicationEpoch++;}
@@ -367,8 +473,9 @@ internal sealed partial class HostEngine : IDisposable
     {
         if(paused||suspended||!settings.Clipboard)CancelIncomingClipboard();
         if(!ready)return;
-        State.Enabled=settings.CollectScreenshots;State.AutoClear=settings.AutoClearScreenshots;State.PasteDelayMs=settings.BatchPasteDelayMs;State.BudgetMiB=settings.CollectionBudgetMiB;
-        if((os.NativeInput||os.Input is not null)&&StartRecovery(false)) {
+        State.Enabled=settings.CollectScreenshots;State.AutoClear=settings.AutoClearScreenshots;State.PasteDelayMs=settings.BatchPasteDelayMs;State.Limit=settings.CollectionLimit;State.BudgetMiB=settings.CollectionBudgetMiB;
+        if(UsesRecovery&&recovery==null&&arm==null&&!paused&&!suspended)RequestArm(false);
+        if((os.NativeInput||os.Input is not null)&&arm==null&&(!UsesRecovery||recovery is not null)&&StartRecovery(false)) {
             input??=new(_=>false,ReportInput,(action,_)=>Shortcut(action),UsesRecovery?BrokeredInput():os.Input) {TargetSend=SendInput};
             input.Enabled=!paused&&!suspended;input.EmergencyKey=settings.EmergencyKey;
             input.Shortcuts.Enabled=settings.MouseShortcuts;input.Shortcuts.SoftwareShortcuts=settings.SoftwareMouseShortcuts;input.Shortcuts.MiddlePaste=settings.MiddleButtonPaste;
@@ -380,7 +487,9 @@ internal sealed partial class HostEngine : IDisposable
     private void ReportInput(string text)
     {
         using var operation=UiOperation(Op.Status);
-        if(input is {Enabled:false}&&!paused&&!suspended)SetPaused(true);else Status(text);
+        if(input is {Enabled:false}&&!paused&&!suspended)SetPaused(true);
+        else if(pumpingPhysical&&timer.Enabled&&input is {Enabled:true})routeStatusPending=text;
+        else Status(text);
     }
     private void CancelUnfinishedPasteOnCrossing()
     {
@@ -396,11 +505,24 @@ internal sealed partial class HostEngine : IDisposable
     internal bool SendInput(string slot,Packet p)
     {
         var s=Find(slot);if(s?.Available!=true||paused||suspended||!SharingLease())return false;
-        if(p.Kind=="enter") {if(active!=slot)CancelUnfinishedPasteOnCrossing();active=slot;AdvanceRoute();}
+        if(p.Kind=="enter"){
+            if(active!=slot)CancelUnfinishedPasteOnCrossing();
+            active=slot;AdvanceRoute();
+            if(s.ReceiptCapable)p=p with {Route=routeGeneration};
+        }
+        if(p.Kind is "button" or "key"){
+            if(s==Surface&&s.ReceiptCapable&&active==slot&&s.Connection is {} wire)
+                p=inputReceipts.Prepare(wire,routeGeneration,p);
+            else inputReceipts.Unverified();
+        }
         if(p.Kind is "enter" or "release")FlightRecorder.Note(FlightId.Route,s==Surface?1:2,p.Kind=="enter"?1:0,routeGeneration,s.Connection?.DiagnosticId??0);
         bool sent=s.Send(p);
         if(p.Kind=="release"&&active==slot){active=DeviceSlots.Desktop;AdvanceRoute();CancelUnfinishedPasteOnCrossing();}
-        if(!sent){active=DeviceSlots.Desktop;AdvanceRoute();}return sent;
+        if(!sent){
+            if(p.Kind is "button" or "key")inputReceipts.Unverified();
+            active=DeviceSlots.Desktop;AdvanceRoute();
+        }
+        return sent;
     }
     internal void SelectForTest(string slot)
     {
@@ -411,7 +533,7 @@ internal sealed partial class HostEngine : IDisposable
     }
     private void RefreshLayout()
     {
-        view.Arrangement.SetDisplays(locals,settings.LastRemote,settings,true);view.Arrangement.SetMacDisplays(settings.LastMac,settings);RefreshRoutes();
+        view.Arrangement.SetDisplays(locals,settings.LastRemote,settings,true);view.Arrangement.SetMacDisplays(settings.LastMac,settings);RefreshRoutes(capture:true);
         PublishLayoutView(capture:true);
     }
     private LayoutDisplay[] appliedLayout=[];
@@ -422,7 +544,8 @@ internal sealed partial class HostEngine : IDisposable
     private void PublishLayoutView(bool capture=false)
     {
         if(capture)appliedLayout=view.Arrangement.DescribeLayout();
-        view.Arrangement.SetAvailability(Surface.Available,Mac.Available);
+        if(timer.Enabled)availabilityPending=true;
+        else view.Arrangement.SetAvailability(Surface.Available,Mac.Available);
         pendingLayoutView=null;
         if(!Surface.LayoutCapable||Surface.Connection?.Connected!=true)return;
         var snapshot=CurrentLayout();
@@ -438,18 +561,23 @@ internal sealed partial class HostEngine : IDisposable
         if(!Surface.LayoutCapable||Surface.Connection is not {Connected:true} peer||peer.TryQueue(packet))
             pendingLayoutView=null;
     }
-    private void RefreshRoutes()
+    private List<Placement> appliedPlacements=[];
+    private List<RemoteRegion> appliedRegions=[];
+    private void RefreshRoutes(bool capture=false)
     {
+        // A resume or preferences change must not activate a half-edited layout.
+        if(capture){appliedPlacements=view.Arrangement.Placements.ToList();appliedRegions=view.Arrangement.Regions.ToList();}
         if(input is null)return;
         input.LocalDisplays=locals;
-        var regions=view.Arrangement.Regions.Where(r=>Find(r.Device)?.Available==true).ToList();input.Regions=regions;
-        input.Portals=regions.SelectMany(r=>Layout.Portals(locals,view.Arrangement.Placements,r.Map).Select(p=>p with {Target=r.Device,RemoteDisplayId=r.Display.Id})).ToList();
+        var regions=appliedRegions.Where(r=>Find(r.Device)?.Available==true).ToList();input.Regions=regions;
+        input.Portals=regions.SelectMany(r=>Layout.Portals(locals,appliedPlacements,r.Map).Select(p=>p with {Target=r.Device,RemoteDisplayId=r.Display.Id})).ToList();
     }
     internal void ApplyLayout(bool save=true)
     {
         input?.ReturnLocal();active=DeviceSlots.Desktop;CancelBatch("Layout changed");
         settings.Placements=view.Arrangement.Placements.ToList();settings.RemoteMap=view.Arrangement.RemoteBox;settings.MacMap=view.Arrangement.MacBox;settings.TopologySignature=Controller.Signature(locals);
-        RefreshRoutes();if(save)settings.Save();
+        settings.DisplaySizes=view.Arrangement.SavedSizes();
+        RefreshRoutes(capture:true);if(save)settings.Save();
         PublishLayoutView(capture:true);
     }
     private long nextIdentification;
@@ -470,6 +598,7 @@ internal sealed partial class HostEngine : IDisposable
         // Keep the retained Mac client's account-lease-protected command.
         if(Mac.Available)Mac.Connection?.TryQueue(new(){Kind="identify"});
     }
+    private bool availabilityPending;
     private void Tick()
     {
         using var operation=UiOperation(Op.Maintenance);
@@ -487,6 +616,32 @@ internal sealed partial class HostEngine : IDisposable
         }
         foreach(var s in Sessions)foreach(var item in s.Captures.ToArray())if(item.Value.Expire(TimeSpan.FromSeconds(30))){ReleaseCapture(s,item.Key);collection.Fail(item.Key,"Screenshot transfer timed out.");changed=true;}
         if(changed){_=Save();Publish();}
+        // Reuse the existing maintenance turn. Never post a callback per
+        // capture, or do layout from a reentrant tick inside DrainPhysical.
+        if(!pumpingPhysical&&!disposed){
+            if(retirementPending)PresentRetirement();
+            if(routeStatusPending is {} text){
+                using var rendering=UiOperation(Op.Status);
+                Status(text);
+            }
+            if(availabilityPending){
+                availabilityPending=false;
+                view.Arrangement.SetAvailability(Surface.Available,Mac.Available);
+            }
+            if(connectionStatusPending is {} message){
+                connectionStatusPending=null;
+                using var rendering=UiOperation(Op.Status);
+                view.ConnectionChanged(message,Started);
+            }
+            if(mobileStatusPending is {} mobileText){
+                mobileStatusPending=null;
+                view.MobileStatus(mobileText);
+            }
+            if(collectionPending)PresentCollection();
+            // Costly final layout for the retired generation must not fall
+            // inside the replacement's first lease.
+            CheckRestart();
+        }
     }
     internal Task PostReceive(HostSession s,Packet p)=>UI(()=>Receive(s,p));
     internal void Receive(HostSession s,Packet p)
@@ -501,9 +656,13 @@ internal sealed partial class HostEngine : IDisposable
             if(s.Hello && input?.RemoteTarget==s.Slot && !s.Displays.SequenceEqual(p.Displays!))
                 input.ReturnLocal();
             bool needsFileCheck=!s.Hello||!s.FilesCapable;
+            hadDesktop=true;
+            s.CollectionCapacity=p.CollectionCapacity==ScreenshotCollection.MaxCount?ScreenshotCollection.MaxCount:15;
             s.FilesCapable=p.FilesVersion==1;if(!s.FilesCapable)RevokeFiles(s,GrantReason.CapabilityWithdrawn);s.Hello=true;s.Displays=p.Displays!;
             s.LayoutCapable=s==Surface&&p.LayoutVersion==LayoutView.Version;
             s.IdentifyCapable=s.LayoutCapable&&p.IdentifyVersion==LayoutView.IdentifyVersion;
+            s.ReceiptCapable=s==Surface&&p.InputReceiptVersion==InputReceipts.Version;
+            if(s==Surface&&!s.ReceiptCapable)inputReceipts.EndRoute();
             bool cacheSaved=UpdatePeerSettings(s);
             RefreshLayout();SendSnapshot(s);
             foreach(var e in State.Entries.Where(e=>e.Device==s.Slot&&e.State!="Captured"&&(s!=Mac||e.SourceProfile==s.Profile)))s.Send(new(){Kind="collection-query",Id=e.Id,Revision=e.Sequence,Text=State.CollectionId});
@@ -525,6 +684,7 @@ internal sealed partial class HostEngine : IDisposable
                     s.FileGrant?.EndAuthority(GrantReason.PeerSuspend);
                     s.Connection?.Retire();Lost(s, GrantReason.PeerSuspend);return;
                 }
+                inputReceipts.EndRoute();
                 RevokeFiles(s,GrantReason.PeerSuspend);s.Suspended=true;
                 if(clipboardSource==s)CancelIncomingClipboard();
                 if(active==s.Slot){input?.ReturnLocal();active=DeviceSlots.Desktop;}
@@ -745,6 +905,8 @@ internal sealed partial class HostEngine : IDisposable
             if(Busy)throw new InvalidOperationException("Cancel the active batch before capturing.");
             var s=Find(target);if(s is not null&&!s.Available)throw new IOException("Capture destination is unavailable.");
             if(captureJobs.Count>=ScreenshotCollection.MaxCount)throw new IOException("Screenshot storage is busy; retry after pending captures finish.");
+            if(Slots>=15&&Sessions.Any(peer=>peer.Available&&peer.CollectionCapacity==15&&State.Entries.Any(e=>e.Device==peer.Slot&&e.State=="Pending")))throw new IOException("Finish pending captures on the earlier receiver first.");
+            if(s is not null&&Slots>=s.CollectionCapacity)throw new IOException($"This receiver supports {s.CollectionCapacity} images. Finish this batch or capture on an updated device.");
             var entry=collection.Reserve(s?.Slot??"Host",s==Mac?s.Profile:"");SelectScreenshots();notice="";var journal=Save();Publish();
             string epoch=State.CollectionId;
             if(s is not null){var connection=s.Connection;_=Dispatch(()=>RequestCapture(s,entry,journal,epoch,connection));return;}
@@ -843,7 +1005,7 @@ internal sealed partial class HostEngine : IDisposable
     {
         if(State.UseScreenshots&&State.LastCaptureSequence==entry.Sequence&&entry.Sequence>manualMirrorThrough&&!Busy){long generation=capturePublicationEpoch;_=MirrorCapture(entry,png,generation);}
         // Explicit staging and copy requests still transfer and require an ACK.
-        foreach(var s in Sessions.Where(s=>s.Available&&s.Connection!=cachedSource))_=SendStored(s,entry,lifetime.Token);
+        foreach(var s in Sessions.Where(s=>s.Available&&s.Connection!=cachedSource&&Slots<=s.CollectionCapacity))_=SendStored(s,entry,lifetime.Token);
     }
     private async Task MirrorCapture(ScreenshotEntry entry,byte[] png,long generation)
     {
@@ -858,7 +1020,7 @@ internal sealed partial class HostEngine : IDisposable
         string epoch=State.CollectionId;var snapshot=entry with {};
         var trace=os.CommunicationTrace?.Post("upload semaphore");
         try {await s.Upload.WaitAsync(ct);held=true;trace?.Start();if(s.Connection!=connection)return false;byte[] png=await Task.Run(()=>vault.Read(snapshot),ct);
-            if(disposed||State.CollectionId!=epoch||s.Connection!=connection)return false;
+            if(disposed||State.CollectionId!=epoch||s.Connection!=connection||Slots>s.CollectionCapacity)return false;
             foreach(var p in CollectionWire.Image(png,snapshot,epoch))if(!await connection.SendBulkAsync(p,ct))return false;return true;
         }catch(Exception){trace?.Fault();return false;}finally{if(held)s.Upload.Release();trace?.Finish();}
     }
@@ -912,6 +1074,8 @@ internal sealed partial class HostEngine : IDisposable
     private async Task PasteCollection(string target,BatchFocus focus,RecoverySession? scope)
     {
         using var batchOperation=FlightRecorder.Measure(Op.Batch);
+        if(Find(target) is {} receiver&&Slots>receiver.CollectionCapacity)
+            throw new IOException($"This receiver supports {receiver.CollectionCapacity} images. Batch retained. Choose an updated destination.");
         string profile=target==DeviceSlots.Mac?Mac.Profile:"";
         if(State.RetryFromId is null&&State.Batch is {} previousAttempt) {
             if(previousAttempt.State!="Completed"&&Target(previousAttempt)!=target)
@@ -959,7 +1123,7 @@ internal sealed partial class HostEngine : IDisposable
                 foreach(string id in batch.Entries.Skip(batch.StartIndex)){ct.ThrowIfCancellationRequested();if(!s.Available||active!=target)throw new IOException("Destination changed/disconnected.");var ack=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);s.ImageAcks[id]=ack;try{if(!await SendStored(s,collection.Find(id)!,ct)||!await ack.Task.WaitAsync(TimeSpan.FromSeconds(30),ct))throw new IOException("Screenshot staging failed.");}finally{s.ImageAcks.Remove(id);}}
                 batch.State="Pasting";batch.Dispatched=true;s.LastProgress=Environment.TickCount64;s.BatchDone=new(TaskCreationOptions.RunContinuationsAsynchronously);await Save();
                 foreach(var client in Sessions.Where(c=>c.Available))client.Send(new(){Kind="batch-lease",Id=batch.Id});
-                ct.ThrowIfCancellationRequested();RequireSharingLease(scope);if(active!=target||!s.Available||!s.Send(new(){Kind="batch-begin",Id=batch.Id,Code=batch.StartIndex,Text=JsonSerializer.Serialize(batch)}))throw new IOException("Batch dispatch failed.");Publish();
+                ct.ThrowIfCancellationRequested();RequireSharingLease(scope);if(active!=target||!s.Available||batch.Entries.Count>s.CollectionCapacity||!s.Send(new(){Kind="batch-begin",Id=batch.Id,Code=batch.StartIndex,Text=JsonSerializer.Serialize(batch)}))throw new IOException("Batch dispatch failed.");Publish();
                 while(!s.BatchDone.Task.IsCompleted){await Task.Delay(100,ct);if(Environment.TickCount64-s.LastProgress>30000)throw new TimeoutException("Paste progress timed out; retain collection and reconcile before retry.");}
                 terminal=await s.BatchDone.Task;
             }else {
@@ -1073,19 +1237,22 @@ internal sealed partial class HostEngine : IDisposable
     private async Task Complete(CollectionBatch batch,BatchProgress progress)
     {
         if(mirror is {} stamp&&batch.Entries.Contains(stamp.Id))try{if(os.ClearScreenshot(view.Handle,stamp.Id,stamp.Sequence)){clipboardSequence=os.Sequence();mirror=null;}}catch(ExternalException){}
-        foreach(var s in Sessions.Where(s=>s.Available))s.Send(new(){Kind="collection-cleanup",Id=batch.Id,Text=JsonSerializer.Serialize(batch.Entries)});
+        foreach(var s in Sessions.Where(s=>s.Available))
+            foreach(var ids in batch.Entries.Chunk(s.CollectionCapacity))
+                s.Send(new(){Kind="collection-cleanup",Id=batch.Id,Text=JsonSerializer.Serialize(ids)});
         pasting=false;
-        notice=collection.ResetCompleted()?"Delivery sequence completed; collection cleared: 0/15. Recovery available; application acceptance unverified.":"Delivery sequence completed; auto-clear is off. Application acceptance unverified.";
+        notice=collection.ResetCompleted()?"Delivery sequence completed; collection cleared: 0. Recovery available; application acceptance unverified.":"Delivery sequence completed; auto-clear is off. Application acceptance unverified.";
         await Save();Publish();
     }
-    internal void CancelBatch(string reason="Batch cancelled",bool persist=true)
+    internal void CancelBatch(string reason="Batch cancelled",bool persist=true)=>CancelBatchCore(reason,persist,true);
+    private void CancelBatchCore(string reason,bool persist,bool publish)
     {
         if(!ready)return;
         receiptCheck?.Cancel();batchCancel?.Cancel();delivery.Cancel();collection.Cancel(reason);
         if(State.Batch is {} b){foreach(var s in Sessions)s.Send(new(){Kind="batch-cancel",Id=b.Id,Text=reason});}
-        notice=reason+". Collection retained.";if(persist)_=Save();Publish();
+        notice=reason+". Collection retained.";if(publish){if(persist)_=Save();Publish();}
     }
-    internal void Clear(){if(!ready)return;try{if(Busy)throw new IOException("Cancel Batch and wait for cleanup first.");collection.Clear();foreach(var s in Sessions)ReleaseCaptures(s);notice="Collection cleared: 0/15.";_=Save();Publish();}catch(Exception e){notice=Error(e);Publish();}}
+    internal void Clear(){if(!ready)return;try{if(Busy)throw new IOException("Cancel Batch and wait for cleanup first.");collection.Clear();foreach(var s in Sessions)ReleaseCaptures(s);notice="Collection cleared: 0.";_=Save();Publish();}catch(Exception e){notice=Error(e);Publish();}}
     internal void Restore(){try{collection.RestoreLast();notice="Last batch restored; review previous destination before repeating.";_=Save();Publish();}catch(Exception e){notice=Error(e);Publish();}}
     internal void Retry(string id){try{collection.ArmRetry(id);notice="Retry point set; refocus destination and press mouse Paste.";_=Save();Publish();}catch(Exception e){notice=Error(e);Publish();}}
     internal Task CopySelected(string id,string? target=null)=>Dispatch(()=>CopySelectedWork(id,target));
@@ -1098,6 +1265,8 @@ internal sealed partial class HostEngine : IDisposable
         try {
             bool Current()=>!disposed&&!Busy&&route==routeGeneration&&epoch==State.CollectionId&&publication==capturePublicationEpoch;
             var s=Find(target??active);
+            if(s is not null&&Slots>s.CollectionCapacity)
+                throw new IOException($"This receiver supports {s.CollectionCapacity} images. Select an updated destination to copy.");
             if(s is null){
                 uint sequence=os.Sequence();var image=e with {};
                 var picture=await Task.Run(()=>ClipboardImageCodec.DecodePng(vault.Read(image)),lifetime.Token);
@@ -1119,6 +1288,7 @@ internal sealed partial class HostEngine : IDisposable
     internal Task Flush()=>ready?saves:initialization;
     internal async Task<bool> PrepareExit()
     {
+        CancelArm();CancelRestart();recoveryAvailable=false;
         foreach(var slot in Sessions)RevokeFiles(slot,GrantReason.HostExit);connectWhenReady=false;
         try{await initialization.WaitAsync(TimeSpan.FromSeconds(5));}catch(TimeoutException){return false;}
         CancelBatch("Application closing");
@@ -1137,7 +1307,7 @@ internal sealed partial class HostEngine : IDisposable
         if(disposed)return;
         disposed=true;
         StopPhysicalPump();
-        physicalPump.Dispose();
+        CancelArm();physicalPump.Dispose();
         if(recovery is {} run){run.Revoke(RecoveryStop.Closed);run.ScheduleDispose();}
         DisconnectCore(false, GrantReason.HostExit);lifetime.Cancel();input?.Dispose();timer.Dispose();
         if(os.NativeInput){Native.RemoveClipboardFormatListener(view.Handle);Native.WTSUnRegisterSessionNotification(view.Handle);}

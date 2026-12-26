@@ -19,7 +19,9 @@ internal static partial class ClipboardPipelineTests
             Application.DoEvents();
             var viewport=(Panel)form.Controls[0];
             const long composited=0x02000000;
-            bool buffered=(GetFixtureWindowStyle(viewport.Handle,-20).ToInt64()&composited)!=0&&
+            bool buffered=typeof(Control).GetProperty("DoubleBuffered",
+                System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic)!.GetValue(viewport) is true&&
+                (GetFixtureWindowStyle(viewport.Handle,-20).ToInt64()&composited)==0&&
                 (GetFixtureWindowStyle(form.Handle,-20).ToInt64()&composited)==0;
             var root=(FlowLayoutPanel)viewport.Controls[0];
             // The test changes the layout scale explicitly. Let the queued
@@ -75,14 +77,46 @@ internal static partial class ClipboardPipelineTests
             jump.PerformClick();
             Application.DoEvents();
             bool navigation=viewport.VerticalScroll.Value>0;
+            int arrivalLayouts=layout-redundantLayouts;
+            var cancel=Children(root).OfType<Button>().Single(c=>c.Text=="Cancel Batch");
+            var clear=Children(root).OfType<Button>().Single(c=>c.Text=="Clear Collection");
+            var batch=new CollectionBatch{Entries=[third.Id],Remote=true};
+            state.Batch=batch;
+            int beforeBatch=layout;
+            form.SetCollectionState(state,true);
+            bool gates=cancel.Enabled&&!clear.Enabled;
+            bool Fits(Label label)=>label.Width>0&&label.Height>=label.GetPreferredSize(new Size(label.Width,0)).Height&&
+                label.Parent!.ClientRectangle.Contains(label.Bounds);
+            bool textFits=true;
+            foreach(string stage in new[]{"Waiting","Staging","Pasting","Completed"}){
+                batch.State=stage;
+                if(stage=="Completed")batch.Prepared=batch.Issued=1;
+                form.CollectionChanged(state,"Delivery in progress.",true);
+                var summary=Children(root).OfType<Label>().Single(l=>l.Text.Contains("paste commands dispatched"));
+                var detail=Children(root).OfType<Label>().Single(l=>l.Text=="Delivery in progress.");
+                textFits&=Fits(summary)&&Fits(detail)&&summary.Bottom<=detail.Top;
+            }
+            state.Batch=null;
+            form.CollectionChanged(state,"Delivery sequence completed. Recovery available. Check the destination.",false);
+            int progressLayouts=layout-beforeBatch;
+            gates&=!cancel.Enabled&&clear.Enabled;
+            batch.State="Uncertain";batch.Dispatched=true;batch.Issued=0;
+            batch.Detail="Verify the original destination.\nOne paste might already have been issued.\nCheck the receipt before trying again.";
+            state.Batch=batch;
+            form.CollectionChanged(state,"Collection retained.",false);
+            var warning=Children(root).OfType<Label>().Single(l=>l.Text.StartsWith("Interrupted ·"));
+            textFits&=Fits(warning)&&warning.Text.EndsWith(batch.Detail,StringComparison.Ordinal);
+            state.Batch=null;
+            form.CollectionChanged(state,"Receiving screenshot updates.",false);
             bool passed=buffered&&retained&&stable&&updated&&moved&&fellBack&&navigation&&
+                progressLayouts==0&&textFits&&gates&&
                 redundantResets==0&&redundantChanges==0&&messages.Resets==0;
             if(!passed)failures++;
             records.Add(new{Mode=mode,Theme=theme.ToString(),LayoutScalePercent=percent,form.DeviceDpi,
                 RedundantResets=redundantResets,RedundantChanges=redundantChanges,RedundantRootLayouts=redundantLayouts,
                 NativeResets=resetsDuringArrival,SelectionPreserved=retained,UnrelatedControlsStable=stable,Hidden=hidden,Destroyed=destroyed,
                 SelectedRowUpdated=updated,SelectionMovedWithRow=moved,RemovedSelectionFallsBack=fellBack,NavigationWorks=navigation,
-                BufferedViewportOnly=buffered,RootLayoutsDuringArrival=layout-redundantLayouts,Passed=passed});
+                BufferedViewportOnly=buffered,RootLayoutsDuringArrival=arrivalLayouts,progressLayouts,textFits,gates,Passed=passed});
             if(mode=="Client"&&percent==150){
                 var section=root.Controls[3];
                 using var image=new Bitmap(section.Width,section.Height);

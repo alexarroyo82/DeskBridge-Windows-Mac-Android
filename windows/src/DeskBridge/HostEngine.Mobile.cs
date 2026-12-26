@@ -20,6 +20,10 @@ internal sealed partial class HostEngine
     internal bool MobileConnected=>mobile is {Ready:true,Retired:false}&&mobile.Connection.Connected;
     internal MobileListener? MobileListenerForTest=>mobileListener;
     internal int MobilePendingUiForTest=>4-mobileUiSlots.CurrentCount+Volatile.Read(ref mobilePostPending);
+    private void MobileStatus(string message){
+        if(timer.Enabled)mobileStatusPending=message;
+        else if(!disposed)view.MobileStatus(message);
+    }
     private void UpdateMobileListener()
     {
         if(network is null||network.IsCancellationRequested||!settings.MobileEnabled||!SharingLease() || (os.ListenAddress.Equals(IPAddress.Any)&&mobileBindings is null)){StopMobile();return;}
@@ -34,10 +38,10 @@ internal sealed partial class HostEngine
                 mobileDiagnostics.Record(kind,error,count);
                 FlightRecorder.Note(FlightId.Listener,3,(int)kind,error?.HResult??0,count);
                 if(kind is MobileEvent.ListenerReady or MobileEvent.ListenerFault or MobileEvent.NoPrivateAddress)
-                    PostMobile(()=>{if(mobileNetwork==owner&&!MobileConnected)view.MobileStatus(kind==MobileEvent.ListenerReady?"Mobile waiting · TCP "+mobilePort:"Mobile listener retrying — see mobile connection diagnostics");});
+                    PostMobile(()=>{if(mobileNetwork==owner&&!MobileConnected)MobileStatus(kind==MobileEvent.ListenerReady?"Mobile waiting · TCP "+mobilePort:"Mobile listener retrying — see mobile connection diagnostics");});
             },owner.Token,mobileBindings);
         mobileTask=mobileListener.Completion;
-        view.MobileStatus("Mobile listener starting");
+        MobileStatus("Mobile listener starting");
     }
     private void StopMobile()
     {
@@ -45,7 +49,7 @@ internal sealed partial class HostEngine
         mobileListener?.Dispose();mobileListener=null;
         if(old is not null)_=Task.Run(()=>{try{old.Cancel();}catch(ObjectDisposedException){}finally{old.Dispose();}});
         if(mobile is {} session){session.Close();CleanupRetiredMobile();}
-        view.MobileStatus(settings.MobileEnabled?"Mobile offline":"Mobile disabled");
+        MobileStatus(settings.MobileEnabled?"Mobile offline":"Mobile disabled");
     }
     private void CleanupRetiredMobile()
     {
@@ -127,15 +131,15 @@ internal sealed partial class HostEngine
             scope?.Untrack(connection);
             FlightRecorder.Note(FlightId.Session,3,connection.DiagnosticId,0);
             session.Retire();
-            PostMobile(()=>{if(mobileNetwork==owner&&mobile is null)view.MobileStatus("Mobile disconnected — desktop clients unchanged; see connection diagnostics");});
+            PostMobile(()=>{if(mobileNetwork==owner&&mobile is null)MobileStatus("Mobile disconnected — desktop clients unchanged; see connection diagnostics");});
         }
     }
     private void PublishMobile(bool welcome=false)
     {
         if(mobile is not {} s||s.Retired)return;
         bool attention=State.Batch is {State:"Failed" or "Uncertain" or "Cancelled"}||State.Entries.Any(e=>e.State=="Failed")||notice.StartsWith("Paste not completed:",StringComparison.Ordinal);
-        s.Send(new(){Kind=welcome?"mobile-welcome":"mobile-status",Revision=s.Admission.Issue(),Code=Count,Down=!s.Parked&&!Paused&&input is {Enabled:true,MobileCleanupPending:false},Text=active,Data=active==DeviceSlots.Desktop?1:0,Flags=(Busy?1:0)|(attention?2:0)|(s.PickerSupported?4:0)|(s.Parked?8:0),Id=routeGeneration.ToString(System.Globalization.CultureInfo.InvariantCulture)});
-        view.MobileStatus(s.Ready?"Mobile connected · "+active:"Mobile authenticating");
+        s.Send(new(){Kind=welcome?"mobile-welcome":"mobile-status",Revision=s.Admission.Issue(),Code=Math.Min(Count,15),CollectionCount=Count,CollectionCapacity=State.Limit,Down=!s.Parked&&!Paused&&input is {Enabled:true,MobileCleanupPending:false},Text=active,Data=active==DeviceSlots.Desktop?1:0,Flags=(Busy?1:0)|(attention?2:0)|(s.PickerSupported?4:0)|(s.Parked?8:0),Id=routeGeneration.ToString(System.Globalization.CultureInfo.InvariantCulture)});
+        MobileStatus(s.Ready?"Mobile connected · "+active:"Mobile authenticating");
     }
     private void ReceiveMobile(MobileControllerSession s,Packet p)
     {

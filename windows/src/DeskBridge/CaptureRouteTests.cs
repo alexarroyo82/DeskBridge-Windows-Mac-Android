@@ -9,7 +9,11 @@ internal static partial class ClipboardPipelineTests
 {
     internal static int RunCaptureRoute(string root,string mode)
     {
+        bool display=mode.Contains('-');
+        if(display&&!WindowFixtureDesktop())return 64;
         Directory.CreateDirectory(root);
+        if(mode=="cache-20")return FullSizeCache(root);
+        if(display)FlightRecorder.Start(root,FlightRole.Host);
         ApplicationConfiguration.Initialize();
         var first=new DisplayInfo("main","Primary",new(0,0,1920,1080),96,96,true);
         var second=new DisplayInfo("second","Portrait",new(1920,0,1080,1920),120,120,false);
@@ -17,8 +21,23 @@ internal static partial class ClipboardPipelineTests
         var config=new Settings {Mode="Host",TopologySignature=Controller.Signature([first,second]),
             Placements=[new(first.Id,first.Bounds),new(second.Id,second.Bounds)],RemoteMap=new(-1440,100,1440,960)};
         SetUpHost(config);
+        if(mode=="twenty-6")config.CollectionLimit=20;
         bool pressure=mode is "motion" or "press" or "bulk";
         ClipboardPicture? image=null;
+        if(mode.EndsWith("-screen",StringComparison.Ordinal)){
+            // Synthetic window-like flat areas with a deterministic noisy
+            // banner. Exercise the actual PNG, cache and wire paths.
+            var size=mode.StartsWith("local-",StringComparison.Ordinal)?first.Bounds:tablet.Bounds;
+            int w=(int)size.Width,h=(int)size.Height;
+            var pixels=new byte[w*h*4];
+            new Random(456).NextBytes(pixels.AsSpan(0,w*56*4));
+            for(int i=0;i<pixels.Length;i+=4){
+                int row=i/4/w;
+                if(row>=56)pixels[i]=pixels[i+1]=pixels[i+2]=(byte)(row%29<3?120:245);
+                pixels[i+3]=255;
+            }
+            image=ClipboardImageCodec.FromPixels((w,h,pixels));
+        }
         if(mode is "bulk" or "large"){
             // A legal, high-entropy Surface-sized synthetic capture.
             byte[] pixels=new byte[2880*1920*4];
@@ -55,10 +74,35 @@ internal static partial class ClipboardPipelineTests
         string? failure=null;
         try{
             var client=Pump(start.Task);
+            using var supervisor=mode is "recover-supervisor" or "turn-ticket"?new RecoveryChannel():null;
+            string ledger=Path.Combine(root,"fixture-ledger");
+            if(supervisor!=null){
+                GenerationLedger.Claim(ledger);
+                supervisor[RecoveryField.LifeSupervisor]=Environment.TickCount64;
+            }
+            using var life=supervisor==null?null:new LifecycleWorker(supervisor,ledger);
+            using var supervisorTimer=new System.Windows.Forms.Timer{Interval=100};
+            if(supervisor!=null){
+                supervisorTimer.Tick+=(_,_)=>supervisor[RecoveryField.LifeSupervisor]=Environment.TickCount64;
+                supervisorTimer.Start();
+            }
             using var host=new Node("Host",Path.Combine(root,"host"),false,recovery:true,configured:config,
-                input:new(){Hooks=false,Cursor=()=>cursor,Warp=p=>cursor=p,Local=_=>{}},fixtureDisplays:[first,second]);
+                input:new(){Hooks=false,Cursor=()=>cursor,Warp=p=>cursor=p,Local=_=>{}},fixtureDisplays:[first,second],lifecycle:life);
             var hub=host.Controller.HostForTest;
             var timer=(System.Windows.Forms.Timer)typeof(HostEngine).GetField("timer",BindingFlags.Instance|BindingFlags.NonPublic)!.GetValue(hub)!;
+            if(mode.StartsWith("turn-",StringComparison.Ordinal)){
+                timer.Start();
+                RunTurnProbe(root,host,client,mode,supervisor);
+                return 0;
+            }
+            if(display){host.FixtureCapture=image;host.View.Show();PumpFor(200);}
+            if(mode.Contains("-wide-",StringComparison.Ordinal)){
+                // Match the observed Host client area, including the visible
+                // pairing section. Allow the resize to settle before connecting.
+                host.View.ClientSize=new Size(1920,1009);
+                PumpFor(800);
+                Expect(host.View.ClientSize==new Size(1920,1009),"Window geometry mismatch");
+            }
             timer.Start();
             host.Controller.Connect();client.View.BeginInvoke(()=>client.Controller.Connect());
             PumpUntil(()=>hub.Surface.Available&&hub.RecoveryForTest?.Operational==true&&hub.RouterForTest!.Portals.Any(p=>p.Target==DeviceSlots.Surface));
@@ -68,6 +112,71 @@ internal static partial class ClipboardPipelineTests
             long Route()=>ring[RecoveryField.Route];
             void Frame(BrokerEvent kind,int a,int b=0,int extra=0){
                 Expect(ring.Write(new(kind,a,b,0,extra|((Route()&1)==1?BrokerFrame.Forwarded:0),Route(),Environment.TickCount64)),"Queue rejected frame");
+            }
+            if(display){
+                bool paste=mode.StartsWith("paste-",StringComparison.Ordinal);
+                bool full=mode.StartsWith("fifteen-",StringComparison.Ordinal)||mode=="twenty-6";
+                using var mac=mode.StartsWith("loss-",StringComparison.Ordinal)?new StrictMac(host):null;
+                if(mac!=null)PumpUntil(()=>hub.Mac.Available);
+                if(paste){
+                    // Field sequence: two completed local captures, then enter Surface.
+                    for(int i=1;i<=2;i++){
+                        Frame(BrokerEvent.Shortcut,(int)ShortcutAction.CaptureScreen);
+                        PumpUntil(()=>hub.Count==i&&hub.Snapshot.UseScreenshots);
+                        PumpFor(500);
+                    }
+                }
+                bool recoveryCase=mode.StartsWith("recover-",StringComparison.Ordinal);
+                if(paste||full||mac!=null||recoveryCase||mode.StartsWith("surface-",StringComparison.Ordinal)){
+                    Frame(BrokerEvent.Move,2,500);Frame(BrokerEvent.Move,0,500);
+                    PumpUntil(()=>client.InputLedger.Active);
+                    Frame(BrokerEvent.Move,(int)cursor.X-630,(int)cursor.Y);
+                    PumpUntil(()=>client.InputEvents.Count>=2);
+                }
+                PumpFor(380);
+                if(recoveryCase){
+                    ExerciseRestart(root,mode,host,client,supervisor);
+                }else if(mode=="surface-watchdog"){
+                    // Negative control on the private desktop. A genuinely
+                    // blocked presentation must still release both holds.
+                    Expect(hub.SendInput(DeviceSlots.Surface,new(){Kind="key",Code=162,Down=true})&&
+                        hub.SendInput(DeviceSlots.Surface,new(){Kind="button",Code=1,Down=true}),"Holds failed");
+                    PumpUntil(()=>client.InputEvents.Any(e=>e.Kind=="key"&&e.Down)&&client.InputEvents.Any(e=>e.Flags==2));
+                    bool entered=false,expired=false;
+                    host.View.TrayUpdated+=_=>{
+                        if(entered||hub.Slots==0)return;
+                        entered=true;
+                        expired=SpinWait.SpinUntil(()=>ring.Stop!=RecoveryStop.None,2000)&&ring.Stop==RecoveryStop.UiExpired;
+                    };
+                    Frame(BrokerEvent.Shortcut,(int)ShortcutAction.CaptureScreen);
+                    PumpUntil(()=>entered&&!peer.Connected&&!client.InputLedger.PendingRelease);
+                    bool released=client.InputEvents.Any(e=>e.Kind=="key"&&!e.Down)&&client.InputEvents.Any(e=>e.Flags==4);
+                    File.WriteAllText(Path.Combine(root,"watchdog.json"),JsonSerializer.Serialize(new{
+                        expired,stop=ring.Stop.ToString(),released,retired=!peer.Connected}));
+                    Expect(expired&&released,"A stalled UI did not fail safely");
+                    PumpFor(1300);
+                    Expect(hub.RecoveryForTest?.Channel==ring&&!hub.Started&&!client.InputLedger.Active,"Unsafe held-input restart");
+                }else {
+                    ExerciseHostDisplay(root,mode,host,client,cursor,mac);
+                    if(mac!=null){
+                        Expect(mac.End.IsCompleted&&hub.Mac.Connection==null&&!hub.Mac.Available&&
+                            !router.Portals.Any(p=>p.Target==DeviceSlots.Mac),"Mac was not retired");
+                        using var replacement=new StrictMac(host);
+                        PumpUntil(()=>hub.Mac.Available);
+                        Expect(peer.Connected&&hub.Surface.Connection==peer&&router.Remote,"Surface changed on Mac reconnect");
+                    }
+                    if(paste||full||mac!=null){
+                        Frame(BrokerEvent.Move,(int)cursor.X+700,(int)cursor.Y);
+                        PumpUntil(()=>!router.Remote&&!client.InputLedger.Active);
+                        Expect(cursor.X==10&&Math.Abs(cursor.Y-500)<=1&&peer.Connected&&hub.Surface.Connection==peer&&
+                            ring.Stop==RecoveryStop.None&&!client.InputLedger.PendingRelease,"Post-paste return failed");
+                    }
+                }
+                timer.Stop();
+                done.Set();
+                Expect(worker.Join(5000),"Client did not exit after display fixture");
+                Expect(!File.Exists(Path.Combine(root,"client-error.txt")),"Display fixture client error");
+                return 0;
             }
             Frame(BrokerEvent.Move,2,500);Frame(BrokerEvent.Move,0,500);
             PumpUntil(()=>client.InputLedger.Active);

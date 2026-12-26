@@ -47,8 +47,16 @@ internal sealed class Settings
     public int PasteShortcutKey {get;set;}=(int)Keys.F10;
     public bool CollectScreenshots {get;set;}=true;
     public bool AutoClearScreenshots {get;set;}=true;
+    // Legacy collections with 1–4 slots are still readable on the wire and in journals.
+    internal const int MinimumImages=5;
+    private int collectionLimit=15;
+    public int CollectionLimit {
+        get=>collectionLimit;
+        set=>collectionLimit=value is >=1 and <MinimumImages?MinimumImages:value;
+    }
     public int CollectionBudgetMiB {get;set;}=256;
     public int BatchPasteDelayMs {get;set;}=1000;
+    public Dictionary<string,double> DisplaySizes {get;set;}=[];
     public List<Placement> Placements {get;set;}=[];
     public Box? RemoteMap {get;set;}
     public DisplayInfo? LastRemote {get;set;}
@@ -68,8 +76,8 @@ internal sealed class Settings
         var old=Parse(Protection.Unprotect(File.ReadAllBytes(path)));
         destination.RememberedFiles=new();destination.Mode=old.Mode;destination.Host=old.Host;destination.Port=old.Port;destination.PairingCode=old.PairingCode;destination.Certificate=old.Certificate;
         destination.Clipboard=old.Clipboard;destination.EmergencyKey=old.EmergencyKey;destination.MouseShortcuts=old.MouseShortcuts;destination.SoftwareMouseShortcuts=old.SoftwareMouseShortcuts;destination.MiddleButtonPaste=old.MiddleButtonPaste;
-        destination.CaptureShortcutKey=old.CaptureShortcutKey;destination.PasteShortcutKey=old.PasteShortcutKey;destination.Placements=old.Placements;destination.RemoteMap=old.RemoteMap;destination.LastRemote=old.LastRemote;destination.TopologySignature=old.TopologySignature;
-        destination.CollectScreenshots=old.CollectScreenshots;destination.AutoClearScreenshots=old.AutoClearScreenshots;destination.CollectionBudgetMiB=old.CollectionBudgetMiB;destination.BatchPasteDelayMs=old.BatchPasteDelayMs;destination.Save();
+        destination.CaptureShortcutKey=old.CaptureShortcutKey;destination.PasteShortcutKey=old.PasteShortcutKey;destination.DisplaySizes=new(old.DisplaySizes);destination.Placements=old.Placements;destination.RemoteMap=old.RemoteMap;destination.LastRemote=old.LastRemote;destination.TopologySignature=old.TopologySignature;
+        destination.CollectScreenshots=old.CollectScreenshots;destination.AutoClearScreenshots=old.AutoClearScreenshots;destination.CollectionLimit=old.CollectionLimit;destination.CollectionBudgetMiB=old.CollectionBudgetMiB;destination.BatchPasteDelayMs=old.BatchPasteDelayMs;destination.Save();
     }
     internal static Settings Load()=>LoadFrom(Folder);
     internal static Settings LoadFrom(string folder)
@@ -86,10 +94,11 @@ internal sealed class Settings
             s.CaptureShortcutKey=Enumerable.Range(112,24).First(k=>k!=s.EmergencyKey&&k!=s.PasteShortcutKey);
         if(!document.RootElement.TryGetProperty(nameof(PasteShortcutKey),out _) && s.PasteShortcutKey==s.EmergencyKey)
             s.PasteShortcutKey=Enumerable.Range(112,24).First(k=>k!=s.EmergencyKey&&k!=s.CaptureShortcutKey);
+        if(s.DisplaySizes is null||s.DisplaySizes.Count>128||s.DisplaySizes.Values.Any(v=>v is not (>=0.25 and <=4)))throw new InvalidDataException("Invalid virtual display scale.");
         if(s.Mode is not ("Host" or "Client") || s.Port is <1024 or >65535 || s.MacPort is <1024 or >65535 || s.MacPort==s.Port || s.EmergencyKey is <112 or >135 || s.RemoteMap is {Valid:false} || s.MacMap is {Valid:false} || s.Placements.Any(p=>!p.Map.Valid)) throw new InvalidDataException("Invalid saved settings");
         ValidateShortcuts(s);
         if(s.MobilePort is <1024 or >65535||s.MobilePort==s.Port||s.MobilePort==s.MacPort||s.MobileIdentity.Length>0&&!Guid.TryParse(s.MobileIdentity,out _))throw new InvalidDataException("Invalid mobile settings");
-        if(s.CollectionBudgetMiB is <64 or >1024||s.BatchPasteDelayMs is <500 or >10000)throw new InvalidDataException("Invalid collection limits.");
+        if(s.CollectionLimit is <MinimumImages or >DeskBridge.Core.ScreenshotCollection.MaxCount||s.CollectionBudgetMiB is <64 or >1024||s.BatchPasteDelayMs is <500 or >10000)throw new InvalidDataException("Invalid collection limits.");
         s.PruneFileApprovals();return s;
     }
     internal static void ValidateShortcuts(Settings s)

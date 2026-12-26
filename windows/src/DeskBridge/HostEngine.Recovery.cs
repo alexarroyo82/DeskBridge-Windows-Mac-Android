@@ -13,14 +13,126 @@ internal sealed partial class HostEngine
     private int nativeClipboardDepth;
     private long nextPhysicalDiscardNote;
     private bool UsesRecovery=>os.NativeInput||os.SyntheticRecovery;
+    // One opportunity per explicit/startup connection. No saved retry state.
+    private bool recoveryAvailable,hadDesktop;
+    private readonly InputReceipts inputReceipts=new();
+    internal bool RemoteReleaseVerified=>inputReceipts.Neutral;
+    private RecoverySession? pendingRestart;
+    private Task retiringGrants=Task.CompletedTask;
+    private long lastRestartCheck;
+    private int restartProgress;
+    private bool restartPrepared;
+
+    // No broker, listener or input authority until real UI turns have
+    // occurred. Reuse the UI timer and keep the original supervisor ticket.
+    private sealed class ArmRequest(bool connect,Func<bool>? permit){
+        internal readonly bool Connect=connect;
+        internal readonly Func<bool>? Permit=permit;
+        internal readonly long Requested=Environment.TickCount64;
+        internal long Last;
+        internal int Progress;
+    }
+    private ArmRequest? arm;
+    private void RequestArm(bool connect,Func<bool>? permit=null){
+        if(disposed||closingFiles||os.Lifecycle?.ExitRequested==true)return;
+        if(!connect&&os.Lifecycle?.StartupNotRevoked==false)return;
+        arm=new(connect,permit??os.Lifecycle?.PermitSharing());
+        physicalPump.Start();
+        if(connect)Status("Preparing sharing · Disconnect to cancel");
+    }
+    private void CancelArm(){
+        if(arm==null)return;
+        arm=null;
+        physicalPump.Stop();
+    }
+    private void CheckArm(){
+        if(arm is not {} request||pumpingPhysical||nativeClipboardDepth!=0)return;
+        long now=Environment.TickCount64;
+        if(disposed||closingFiles||os.Lifecycle?.ExitRequested==true||request.Permit?.Invoke()==false||
+            (!request.Connect&&(paused||suspended||os.Lifecycle?.StartupNotRevoked==false))||
+            !os.Interactive()||now-request.Requested>5000){
+            CancelArm();
+            if(!disposed)Status("Sharing unavailable · check local control before selecting Connect.");
+            return;
+        }
+        // Wait out initial settings presentation. Do not count a long
+        // interruption, or any time spent here, as broker progress.
+        if(timer.Enabled&&connectionStatusPending!=null){request.Progress=0;return;}
+        request.Progress=now-request.Last is >0 and <=200?request.Progress+1:1;
+        request.Last=now;
+        if(request.Progress<3)return;
+        CancelArm();
+        if(request.Connect)OpenConnection(false,request.Permit);
+        else if(StartRecovery(false,requestedPermit:request.Permit))Preferences();
+    }
+    private bool EligibleStop(RecoverySession run)=>
+        run.Channel.Stop==RecoveryStop.UiExpired&&recoveryAvailable&&network!=null&&hadDesktop&&
+        RemoteReleaseVerified&&!Paused&&!disposed&&!closingFiles&&os.Lifecycle?.ExitRequested!=true&&
+        !Busy&&captureJobs.Count==0&&nativeClipboardDepth==0&&mobile==null&&
+        input is {Enabled:true,NeutralForRestart:true}&&run.OriginalPermit?.Invoke()!=false&&
+        (os.SyntheticRecovery||run.OriginalPermit!=null)&&os.Interactive();
+
+    private void CancelRestart(){
+        if(pendingRestart==null)return;
+        pendingRestart=null;
+        FlightRecorder.Note(FlightId.SharingRecovery,3);
+    }
+    private void CheckRestart(){
+        if(pendingRestart is not {} old||pumpingPhysical)return;
+        long now=Environment.TickCount64;
+        void Refuse(int reason){
+            pendingRestart=null;
+            FlightRecorder.Note(FlightId.SharingRecovery,4,reason);
+            Status("UiExpired · automatic restart unavailable. Check local input and select Connect.");
+        }
+        if(disposed||closingFiles||recovery!=old||suspended||os.Lifecycle?.ExitRequested==true||
+            old.OriginalPermit?.Invoke()==false||network!=null||!os.Interactive()){Refuse(1);return;}
+        // This is an expiry on the opportunity, not an extension of any lease.
+        if(now-(old.Channel[RecoveryField.Stop]>>16)>5000){Refuse(2);return;}
+        if(!old.Shutdown.IsCompleted||!networkTask.IsCompleted||!mobileTask.IsCompleted||!retiringGrants.IsCompleted)return;
+        if(!old.CleanUiExit||!networkTask.IsCompletedSuccessfully||!mobileTask.IsCompletedSuccessfully||!retiringGrants.IsCompletedSuccessfully||
+            Volatile.Read(ref listening)!=0||Sessions.Any(s=>s.Connection!=null||s.FileGrant!=null)||
+            input is not {NeutralForRestart:true}||mobile!=null||Busy||captureJobs.Count!=0){
+            Refuse(3);return;
+        }
+        // Qualify after retirement and credential preparation, never while
+        // shutdown is still in progress. The original five-second cap applies.
+        if(!restartPrepared){
+            try{PrepareConnection();}
+            catch(Exception ex){FlightRecorder.Note(FlightId.SharingRecovery,6,ex.HResult);Refuse(6);return;}
+            restartPrepared=true;
+            return;
+        }
+        restartProgress=now-lastRestartCheck is >=50 and <=200?restartProgress+1:1;
+        lastRestartCheck=now;
+        if(restartProgress<3)return;
+        // Reject a new physical chord during the owner gap too. This check
+        // supplements the broker's positive retirement record, never replaces it.
+        if(os.NativeInput){
+            for(int key=1;key<=255;key++)if((Native.GetAsyncKeyState(key)&0x8000)!=0){Refuse(4);return;}
+        }
+        if(!os.Interactive()||old.OriginalPermit?.Invoke()==false||os.Lifecycle?.ExitRequested==true||
+            Environment.TickCount64-(old.Channel[RecoveryField.Stop]>>16)>5000){Refuse(5);return;}
+        pendingRestart=null;
+        FlightRecorder.Note(FlightId.SharingRecovery,5,old.Channel[RecoveryField.BrokerPid]);
+        try{ConnectCore(true);}
+        catch(Exception ex){
+            FlightRecorder.Note(FlightId.SharingRecovery,6,ex.HResult);
+            DisconnectCore(false,GrantReason.SharingStopped);paused=true;
+            if(input!=null)input.Enabled=false;
+            Status("Recovery failed · check pairing and select Connect.");
+        }
+    }
     internal RecoverySession? RecoveryForTest=>os.SyntheticRecovery?recovery:null;
     private bool SharingLease()=>!UsesRecovery||Volatile.Read(ref recovery)?.Live()==true;
     private long PhysicalRoute=>unchecked((routeGeneration<<1)|(input?.Remote==true?1L:0L));
 
-    private bool StartRecovery(bool explicitStart)
+    private bool StartRecovery(bool explicitStart,bool automatic=false,Func<bool>? requestedPermit=null)
     {
         if(!UsesRecovery)return true;
-        if(os.Lifecycle?.CanArm==false)return false;
+        var priorPermit=automatic?recovery?.OriginalPermit:null;
+        if(automatic&&(recovery?.CleanUiExit!=true||priorPermit?.Invoke()==false))return false;
+        if(os.Lifecycle?.CanArm==false||requestedPermit?.Invoke()==false)return false;
         if(!explicitStart&&recovery is null&&os.Lifecycle?.StartupNotRevoked==false)return false;
         if(recovery is {} old){
             if(old.Channel.Stop==RecoveryStop.None)return true;
@@ -32,7 +144,9 @@ internal sealed partial class HostEngine
             // A posted wake can be dispatched while normal window work keeps
             // WM_TIMER pending. Only the same UI owner may drain or pulse.
             physicalWake??=new BrokerWake(RecoveryTick,false,interval:25,overdue:60);
-            recovery=new RecoverySession(os.SyntheticRecovery,os.Lifecycle?.PermitSharing(),os.Lifecycle?.Ledger);
+            // A supervisor Stop Sharing ticket can never be recaptured as permission
+            // by an automatic replacement, even if it changes during startup.
+            recovery=new RecoverySession(os.SyntheticRecovery,automatic?priorPermit:requestedPermit??os.Lifecycle?.PermitSharing(),os.Lifecycle?.Ledger);
             warnedRecovery=false;physicalPump.Start();
             return true;
         }catch(Exception e) when(e is Win32Exception or IOException or UnauthorizedAccessException) {
@@ -80,9 +194,21 @@ internal sealed partial class HostEngine
             if(warnedRecovery)return;
             warnedRecovery=true;
             StopPhysicalPump();
+            bool retry=EligibleStop(run);
+            if(channel.Stop==RecoveryStop.UiExpired&&!RemoteReleaseVerified)
+                FlightRecorder.Note(FlightId.SharingRecovery,9);
+            if(retry)retiringGrants=Task.WhenAll(Sessions.Select(s=>s.FileGrant?.Completion??Task.CompletedTask));
             DisconnectCore(true, GrantReason.SharingStopped);paused=true;
             if(input is not null)input.Enabled=false;
-            Status($"Sharing stopped independently · {channel.Stop}. Connect to start a fresh session.");
+            if(retry){
+                pendingRestart=run;
+                restartPrepared=false;restartProgress=0;lastRestartCheck=0;
+                FlightRecorder.Note(FlightId.SharingRecovery,1,channel[RecoveryField.BrokerPid]);
+                Status("UiExpired · sharing stopped. Checking safe restart once. Disconnect to cancel.");
+            }else {
+                FlightRecorder.Note(FlightId.SharingRecovery,2,channel[RecoveryField.BrokerPid],(int)channel.Stop);
+                Status($"Sharing stopped independently · {channel.Stop}. Connect to start a fresh session.");
+            }
             return;
         }
         if(nativeClipboardDepth>0)return;

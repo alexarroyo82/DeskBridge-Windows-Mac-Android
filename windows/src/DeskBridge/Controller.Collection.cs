@@ -45,11 +45,11 @@ internal sealed partial class Controller
                 foreach(var entry in state.Entries.Where(e=>e.State!="Captured"&&vault.Has(e.Id)).ToArray()) {
                     try {collection.Complete(entry.Id,vault.Read(entry));}catch(Exception e){collection.Fail(entry.Id,ErrorText(e));}
                 }
-                state.Enabled=settings.CollectScreenshots;state.BudgetMiB=settings.CollectionBudgetMiB;state.PasteDelayMs=settings.BatchPasteDelayMs;state.AutoClear=settings.AutoClearScreenshots;
-                if(collection.ResetCompleted())collectionNotice="Previous completed sequence archived; collection cleared: 0/15. Restore Last Batch available.";
+                state.Enabled=settings.CollectScreenshots;state.Limit=settings.CollectionLimit;state.BudgetMiB=settings.CollectionBudgetMiB;state.PasteDelayMs=settings.BatchPasteDelayMs;state.AutoClear=settings.AutoClearScreenshots;
+                if(collection.ResetCompleted())collectionNotice="Previous completed sequence archived; collection cleared: 0. Restore Last Batch available.";
                 vault.Save(state); // Durable sequence high-water before hooks are installed.
             } else {collection=null;if(state.Recovery is {} r&&DateTime.UtcNow-r.CompletedUtc>TimeSpan.FromHours(24)) {state.Recovery=null;vault.Save(state);}if(state.Batch is {State:"Waiting" or "Staging" or "Pasting"} oldBatch) {oldBatch.State="Uncertain";oldBatch.Detail="Client restarted; no automatic replay. Reconnect to Host for authoritative state.";vault.Save(state);}cacheState=state;collectionView=Clone(state);}
-            if(state.Entries.Count>0)collectionNotice=$"Restored {(settings.Mode=="Host"?"active collection after restart":"cached collection; awaiting Host")}: {state.CapturedCount}/15 captured, {state.PendingCount} pending, {state.FailedCount} failed. Clear Collection begins fresh; clipboard unchanged.";
+            if(state.Entries.Count>0)collectionNotice=$"Restored {(settings.Mode=="Host"?"active collection after restart":"cached collection; awaiting Host")}: {state.CapturedCount}/{state.Limit} captured, {state.PendingCount} pending, {state.FailedCount} failed. Clear Collection begins fresh; clipboard unchanged.";
             batchDelivery=new(view.Handle,services.Batch);batchDelivery.Published=InternalClipboardWrite;batchDelivery.Cleaned=InternalClipboardWrite;UpdateCollectionView();
         } catch(Exception e) {vault=null;collectionNotice="Collection storage unavailable: "+ErrorText(e);UpdateCollectionView();}
     }
@@ -65,8 +65,8 @@ internal sealed partial class Controller
         if(vaultRole!=settings.Mode) {CancelBatch("Mode changed");InitializeCollection();}
         if(collection is not null&&settings.Mode=="Host") {
             if(!settings.CollectScreenshots&&collection.State.Enabled)CancelBatch("Automatic collection disabled");
-            collection.State.Enabled=settings.CollectScreenshots;collection.State.BudgetMiB=settings.CollectionBudgetMiB;collection.State.PasteDelayMs=settings.BatchPasteDelayMs;collection.State.AutoClear=settings.AutoClearScreenshots;
-            if(collection.ResetCompleted())collectionNotice="Completed sequence archived; collection cleared: 0/15. Restore Last Batch available.";
+            collection.State.Enabled=settings.CollectScreenshots;collection.State.Limit=settings.CollectionLimit;collection.State.BudgetMiB=settings.CollectionBudgetMiB;collection.State.PasteDelayMs=settings.BatchPasteDelayMs;collection.State.AutoClear=settings.AutoClearScreenshots;
+            if(collection.ResetCompleted())collectionNotice="Completed sequence archived; collection cleared: 0. Restore Last Batch available.";
             _=SaveCollection();PublishCollection();
         }
     }
@@ -74,7 +74,7 @@ internal sealed partial class Controller
     {
         if(lastLoggedCollectionCount!=CollectionCount) {log.Record("collection-count",settings.Mode,state:collectionView.Origin,count:CollectionCount,sequence:collectionView.LastCaptureSequence,previousCount:lastLoggedCollectionCount);lastLoggedCollectionCount=CollectionCount;}
         if(capture is not null)capture.Shortcuts.BatchPastePending=ScreenshotPasteSelected;
-        string detail=collectionNotice.Length>0?collectionNotice:collectionView.Batch?.Detail??$"Collecting: {CollectionCount}/15. Physical Ctrl+V pastes ordinary clipboard content.";
+        string detail=collectionNotice.Length>0?collectionNotice:collectionView.Batch?.Detail??$"Collecting: {CollectionCount}/{collectionView.Limit}. Physical Ctrl+V pastes ordinary clipboard content.";
         view.CollectionChanged(collectionView,detail,CollectionBusy);
     }
     private void PublishCollection()
@@ -110,7 +110,7 @@ internal sealed partial class Controller
             if(remote&&(!Connected||!peerCollections)) {collectionNotice="Collection capture on Surface requires DeskBridge 1.3.4 on both machines and a connection.";UpdateCollectionView();return true;}
             try {
                 if(CollectionBusy)throw new InvalidOperationException("Wait for batch cancellation / clipboard cleanup before capturing again.");
-                if(captureJobs.Count>=15)throw new InvalidOperationException("Capture queue is full; wait briefly.");
+                if(captureJobs.Count>=ScreenshotCollection.MaxCount)throw new InvalidOperationException("Capture queue is full; wait briefly.");
                 var entry=collection.Reserve(remote?"Client":"Host");collectionNotice="";var saved=SaveCollection();PublishCollection();
                 ScreenshotIntentSelected();
                 log.Record("capture-request",remote?"peer":"local",entry.Id,count:CollectionCount,sequence:entry.Sequence);
@@ -225,7 +225,7 @@ internal sealed partial class Controller
                 case "collection-clear":if(settings.Mode=="Host"&&p.Id==collectionView.CollectionId)ClearCollection();break;
                 case "collection-cleanup":
                     var cleanupIds=JsonSerializer.Deserialize<List<string>>(p.Text??"[]")??[];
-                    if(cleanupIds.Count>15||cleanupIds.Any(id=>!Guid.TryParse(id,out _)))throw new InvalidDataException("Invalid cleanup references");
+                    if(cleanupIds.Count>ScreenshotCollection.MaxCount||cleanupIds.Any(id=>!Guid.TryParse(id,out _)))throw new InvalidDataException("Invalid cleanup references");
                     _=CleanupCaptureClipboard(cleanupIds,p.Id!);break;
                 case "collection-restore":if(settings.Mode=="Host")RestoreLastBatch();break;
                 case "collection-retry":if(settings.Mode=="Host")ArmCollectionRetry(p.Id!);break;
@@ -249,7 +249,7 @@ internal sealed partial class Controller
                 case "batch-release":preparedBatches.Remove(p.Id!);if(batchLease==p.Id)ReleaseBatchLease(p.Id!,false);break;
                 case "batch-cancel":if(p.Id==nativeBatchId||p.Id==collectionView.Batch?.Id||p.Id==batchLease)CancelBatch(p.Text??"Peer cancelled",false);break;
             }
-        } catch(Exception e) {if(p.Kind=="batch-begin")SendProgress(p.Id!,new(){State="Failed",Issued=Math.Clamp(p.Code,0,15),Prepared=Math.Clamp(p.Code,0,15),Detail="Client batch refused before start: "+ErrorText(e)});if(p.Kind=="batch-prepare")Send(new(){Kind="batch-ready",Id=p.Id,Code=0});collectionNotice="Collection operation blocked: "+ErrorText(e);UpdateCollectionView();}
+        } catch(Exception e) {if(p.Kind=="batch-begin")SendProgress(p.Id!,new(){State="Failed",Issued=Math.Clamp(p.Code,0,ScreenshotCollection.MaxCount),Prepared=Math.Clamp(p.Code,0,ScreenshotCollection.MaxCount),Detail="Client batch refused before start: "+ErrorText(e)});if(p.Kind=="batch-prepare")Send(new(){Kind="batch-ready",Id=p.Id,Code=0});collectionNotice="Collection operation blocked: "+ErrorText(e);UpdateCollectionView();}
     }
     private void ReceiveCollectionImage(Packet p)
     {
@@ -311,7 +311,7 @@ internal sealed partial class Controller
                 } while(DateTime.UtcNow<deadline);
                 if(receipt is null||ScreenshotCollection.IsActive(receipt.State))throw new TimeoutException("Previous Surface operation is still cleaning up. Retry shortly; collection retained.");
                 bool done=collection!.ReconcileReceipt(prior.Id,receipt);
-                if(done) {CompleteClipboardCleanup(prior.Id,prior.Entries,receipt.Cleanup);collectionNotice=collection.ResetCompleted()?"Saved receipt confirms delivery sequence completed; collection cleared: 0/15. Recovery available; acceptance unverified.":"Saved receipt confirms delivery sequence completed; auto-clear is off. No paste was replayed.";_=SaveCollection();PublishCollection();return;}
+                if(done) {CompleteClipboardCleanup(prior.Id,prior.Entries,receipt.Cleanup);collectionNotice=collection.ResetCompleted()?"Saved receipt confirms delivery sequence completed; collection cleared: 0. Recovery available; acceptance unverified.":"Saved receipt confirms delivery sequence completed; auto-clear is off. No paste was replayed.";_=SaveCollection();PublishCollection();return;}
                 _=SaveCollection();
             }
             token.ThrowIfCancellationRequested();var batch=collection!.RequestBatch(remote);if(batch is null)return;
@@ -363,7 +363,7 @@ internal sealed partial class Controller
         if(vault?.Receipt(packet.Id!) is {} previous) {log.Record("batch-suppressed","Client",packet.Id,state:"DuplicateBegin",count:previous.Issued);if(nativeBatchId!=packet.Id&&ScreenshotCollection.IsActive(previous.State))previous.State="Uncertain";SendProgress(packet.Id!,previous);return;}
         if(paused||suspended||peerSuspended||batchDelivery?.Running==true)throw new InvalidOperationException("Client is unavailable or another batch is active.");
         var batch=JsonSerializer.Deserialize<CollectionBatch>(packet.Text!)??throw new InvalidDataException("Missing batch manifest.");
-        if(batch.Id!=packet.Id||batch.Entries.Count is <1 or >15||batch.StartIndex<0||batch.StartIndex>=batch.Entries.Count||batch.Entries.Distinct().Count()!=batch.Entries.Count||!preparedBatches.TryGetValue(batch.Id,out var focus))throw new InvalidDataException("Unprepared batch.");
+        if(batch.Id!=packet.Id||batch.Entries.Count is <1 or >ScreenshotCollection.MaxCount||batch.StartIndex<0||batch.StartIndex>=batch.Entries.Count||batch.Entries.Distinct().Count()!=batch.Entries.Count||!preparedBatches.TryGetValue(batch.Id,out var focus))throw new InvalidDataException("Unprepared batch.");
         var entries=batch.Entries.Select(id=>cacheState.Entries.FirstOrDefault(e=>e.Id==id)??throw new InvalidDataException("Missing screenshot.")).ToList();
         if(!entries.Select(e=>e.Sequence).SequenceEqual(entries.Select(e=>e.Sequence).Order()))throw new InvalidDataException("Batch is not FIFO.");
         if(entries.Skip(batch.StartIndex).Any(e=>vault?.Has(e.Id)!=true))throw new InvalidDataException("Screenshot transfer incomplete.");
@@ -390,7 +390,7 @@ internal sealed partial class Controller
         if(collection is null||collectionView.Batch?.Id!=id)return;lastBatchProgress=Environment.TickCount64;
         bool completed=collection.ApplyProgress(id,p);
         if(completed)CompleteClipboardCleanup(id,collectionView.Batch!.Entries,p.Cleanup);
-        if(completed&&collection.ResetCompleted())collectionNotice="Delivery sequence completed; collection cleared: 0/15. Acceptance unverified; Restore Last Batch available.";
+        if(completed&&collection.ResetCompleted())collectionNotice="Delivery sequence completed; collection cleared: 0. Acceptance unverified; Restore Last Batch available.";
         else if(completed)collectionNotice="Delivery sequence completed. Collection retained (auto-clear off); acceptance unverified.";
         else collectionNotice=p.Detail;
         if(completed&&p.Cleanup is "BusyPreserved" or "FailedPreserved")collectionNotice+=" Cleanup unavailable; final clipboard image preserved.";
@@ -427,7 +427,7 @@ internal sealed partial class Controller
         if(hostEngine is not null){hostEngine.Clear();return;}
         if(settings.Mode=="Client") {if(Connected&&peerCollections)Send(new(){Kind="collection-clear",Id=collectionView.CollectionId});else {collectionNotice="Host disconnected; collection remains protected.";UpdateCollectionView();}return;}
         if(collection is null||vault is null)return;
-        try {if(CollectionBusy)throw new InvalidOperationException("Wait for batch cancellation / clipboard cleanup before clearing.");collection.Clear();_=SaveCollection();collectionNotice="Collection cleared: 0/15. Ordinary clipboard unchanged.";PublishCollection();}
+        try {if(CollectionBusy)throw new InvalidOperationException("Wait for batch cancellation / clipboard cleanup before clearing.");collection.Clear();_=SaveCollection();collectionNotice="Collection cleared: 0. Ordinary clipboard unchanged.";PublishCollection();}
         catch(Exception e){collectionNotice=ErrorText(e);UpdateCollectionView();}
     }
     internal void CopyCollectionImage(string id,bool remote)

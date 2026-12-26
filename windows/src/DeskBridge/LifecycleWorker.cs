@@ -18,6 +18,7 @@ internal sealed class LifecycleWorker(RecoveryChannel wire,string ledger) : IDis
     }
     internal long LastCompletedOperation=>wire[RecoveryField.UiLastOp];
     internal bool CanArm=>wire[RecoveryField.LifeQuit]==0&&RecoveryChannel.Fresh(wire[RecoveryField.LifeSupervisor],Environment.TickCount64,5000);
+    internal bool ExitRequested=>wire[RecoveryField.LifeUserExit]!=0||wire[RecoveryField.LifeQuit]!=0;
     internal bool StartupNotRevoked=>wire[RecoveryField.LifeStopSharing]==0;
     internal bool RestoreSharing=>wire[RecoveryField.LifeRestoreSharing]!=0;
     internal string Ledger=>ledger;

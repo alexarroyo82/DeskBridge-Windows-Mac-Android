@@ -146,7 +146,7 @@ final class WireConnection {
     func send(_ packet: Message) { queue.async { self.enqueue(packet) } }
     func image(_ data: Data, id: String, revision: Int64, width: Int, height: Int, collection: String? = nil) {
         queue.async {
-            guard data.count <= 32 * 1024 * 1024, self.bulk.count < 16 else { self.fail("Image upload limit reached"); return }
+            guard CollectionPolicy.canQueue(data.count, collection: collection != nil, pending: self.bulk.map { $0.png.count }) else { self.fail("Image upload limit reached"); return }
             self.bulk.append(ImageProducer(data, id: id, revision: revision, width: width, height: height, collection: collection)); self.pump()
         }
     }

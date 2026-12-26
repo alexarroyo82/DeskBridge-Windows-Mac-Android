@@ -4,7 +4,7 @@ using MapLayout = DeskBridge.Core.Layout;
 
 namespace DeskBridge;
 
-internal sealed class ArrangementPanel : Panel
+internal sealed partial class ArrangementPanel : Panel
 {
     internal WindowPalette? Palette;
     internal List<Placement> Placements {get;private set;}=[];
@@ -25,6 +25,7 @@ internal sealed class ArrangementPanel : Panel
         if(list.Count>0){double x=list.Min(d=>d.Bounds.X),y=list.Min(d=>d.Bounds.Y);macBounds=new(x,y,list.Max(d=>d.Bounds.Right)-x,list.Max(d=>d.Bounds.Bottom)-y);}
         double scale=(first?.DpiX??96)/(list.FirstOrDefault()?.DpiX??96);
         var b=first?.Bounds??new Box(0,0,1280,720);double w=macBounds.Width*scale,h=macBounds.Height*scale;
+        if(list.Count>0)SizeFor(-3,w,h,settings,ref w,ref h);
         MacBox=settings.MacMap is {} saved?saved with {Width=w,Height=h}:new(b.X+(b.Width-w)/2,Placements.Select(p=>p.Map.Y).DefaultIfEmpty(b.Y).Min()-h,w,h);Invalidate();
     }
     private double zoom=.15,originX,originY;
@@ -41,24 +42,33 @@ internal sealed class ArrangementPanel : Panel
     }
     internal void SetDisplays(List<DisplayInfo> local,DisplayInfo? remoteDisplay,Settings settings,bool preferLeft=false)
     {
-        displays=local;remote=remoteDisplay;defaultLeft=preferLeft;
+        dragStart=null;editingVersion++;sizes.Clear();displays=local;remote=remoteDisplay;defaultLeft=preferLeft;
         bool same=settings.TopologySignature==Controller.Signature(local);
-        Placements=local.Select(d=>new Placement(d.Id,same && settings.Placements.FirstOrDefault(p=>p.Id==d.Id)?.Map is {} old?old with {Width=d.Bounds.Width,Height=d.Bounds.Height}:d.Bounds)).ToList();
+        Placements=local.Select((d,i)=>{
+            double width=d.Bounds.Width,height=d.Bounds.Height;
+            SizeFor(i,width,height,settings,ref width,ref height);
+            var position=same?settings.Placements.FirstOrDefault(p=>p.Id==d.Id)?.Map??d.Bounds:d.Bounds;
+            return new Placement(d.Id,position with {Width=width,Height=height});
+        }).ToList();
         var primary=local.FirstOrDefault(d=>d.Primary)??local.FirstOrDefault();
         double scale=remote is null?1:(primary?.DpiX??96)/remote.DpiX;
         double w=remote?.Bounds.Width*scale??1280,h=remote?.Bounds.Height*scale??853;
+        if(remote is not null)SizeFor(-1,w,h,settings,ref w,ref h);
         var first=primary?.Bounds??new Box(0,0,1920,1080);
         RemoteBox=settings.RemoteMap is {} saved && same?saved with {Width=w,Height=h}:new(preferLeft?Placements.Select(p=>p.Map.X).DefaultIfEmpty(first.X).Min()-w:first.Right,first.Y,w,h);
-        RemoteBox=MapLayout.Snap(RemoteBox,Placements.Select(p=>p.Map));Invalidate();
+        if(!same||settings.RemoteMap is null||settings.DisplaySizes.Count==0)RemoteBox=MapLayout.Snap(RemoteBox,Placements.Select(p=>p.Map));Invalidate();
     }
     internal void ResetLayout()
     {
-        Placements=displays.Select(d=>new Placement(d.Id,d.Bounds)).ToList();
+        if(sizes.TryGetValue(-1,out var surface))RemoteBox=RemoteBox with {Width=surface.Width,Height=surface.Height};
+        if(sizes.TryGetValue(-3,out var mac)&&MacBox is {} box)MacBox=box with {Width=mac.Width,Height=mac.Height};
+        editingVersion++;Placements=displays.Select(d=>new Placement(d.Id,d.Bounds)).ToList();
         var b=(displays.FirstOrDefault(d=>d.Primary)??displays.First()).Bounds;
         RemoteBox=MapLayout.Snap(RemoteBox with {X=defaultLeft?Placements.Min(p=>p.Map.X)-RemoteBox.Width:b.Right,Y=b.Y},Placements.Select(p=>p.Map));if(MacBox is {} m)MacBox=m with {X=b.X+(b.Width-m.Width)/2,Y=Placements.Min(p=>p.Map.Y)-m.Height};Invalidate();
     }
     internal string? ValidateLayout()
     {
+        if(Regions.Any(r=>!r.Map.Valid))return "A remote display would be outside the virtual size range.";
         if(Placements.Any(p=>!p.Map.Valid)||!RemoteBox.Valid)return "Layout dimensions are invalid.";
         for(int i=0;i<Placements.Count;i++)for(int j=i+1;j<Placements.Count;j++)if(Placements[i].Map.Overlaps(Placements[j].Map))return "Desktop rectangles must not overlap.";
         if(Placements.Any(p=>p.Map.Overlaps(RemoteBox)))return "Surface must touch an edge without overlapping a desktop rectangle.";
@@ -68,17 +78,31 @@ internal sealed class ArrangementPanel : Panel
             var regions=Regions.Where(r=>r.Device==DeviceSlots.Mac).ToList();
             regions.Add(new(DeviceSlots.Surface,remote??new("S","Surface",RemoteBox,96,96,true),RemoteBox));
             if(macDisplays.Count==0)regions.Add(new(DeviceSlots.Mac,new("M","Mac",mac,96,96,true),mac));
-            return DeviceEdges.Reachable(Placements.Select(p=>p.Map).ToList(),regions)?null:"Each client must share an edge with Desktop or another reachable client.";
+            return DeviceEdges.Reachable(Placements.Select(p=>p.Map).ToList(),regions,HasEntry)?null:"Each client needs an exposed physical edge or a connection via another reachable client.";
         }
         var portals=MapLayout.Portals(displays,Placements,RemoteBox);
         if(portals.Count==0)return "Move Surface beside a desktop rectangle so at least 32 map pixels share an edge.";
-        bool accessible=portals.Any(p=> {
-            double a=p.Start+(p.End-p.Start)/2;
-            var b=p.Local.Bounds;
-            var point=p.Edge switch {Edge.Left=>new Vec(b.X-1,b.Y+a-p.LocalMap.Y),Edge.Right=>new Vec(b.Right,b.Y+a-p.LocalMap.Y),Edge.Top=>new Vec(b.X+a-p.LocalMap.X,b.Y-1),_=>new Vec(b.X+a-p.LocalMap.X,b.Bottom)};
-            return !displays.Any(d=>d.Id!=p.Local.Id && d.Bounds.Contains(point));
-        });
-        return accessible?null:"This edge leads to another physical desktop monitor. Use an exposed outside edge.";
+        return portals.Any(Exposed)?null:"This edge leads to another physical desktop monitor. Use an exposed outside edge.";
+    }
+    private bool HasEntry(Box remoteMap)=>MapLayout.Portals(displays,Placements,remoteMap).Any(Exposed);
+
+    private bool Exposed(Portal p)
+    {
+        // The first usable physical pixel is either the portal start or just
+        // past a neighbouring monitor. Test both, including partial coverage.
+        var b=p.Local.Bounds;
+        double origin=p.Vertical?b.Y:b.X;
+        double offset=p.Vertical?p.LocalMap.Y:p.LocalMap.X;
+        double ratio=p.Vertical?b.Height/p.LocalMap.Height:b.Width/p.LocalMap.Width;
+        double start=Math.Ceiling(origin+(p.Start-offset)*ratio);
+        double end=origin+(p.End-offset)*ratio;
+        foreach(double along in displays.Select(d=>p.Vertical?d.Bounds.Bottom:d.Bounds.Right).Prepend(start)) {
+            if(along<start||along>=end)continue;
+            var outside=p.Edge switch {Edge.Left=>new Vec(b.X-1,along),Edge.Right=>new Vec(b.Right,along),
+                Edge.Top=>new Vec(along,b.Y-1),_=>new Vec(along,b.Bottom)};
+            if(!displays.Any(d=>d.Id!=p.Local.Id&&d.Bounds.Contains(outside)))return true;
+        }
+        return false;
     }
     private RectangleF ScreenBox(Box b)=>new((float)(originX+b.X*zoom),(float)(originY+b.Y*zoom),(float)(b.Width*zoom),(float)(b.Height*zoom));
     private LayoutDisplay[]? hostLayout;
@@ -113,7 +137,7 @@ internal sealed class ArrangementPanel : Panel
         float margin=14*scale;
         if(ClientSize.Width<=margin*2||ClientSize.Height<=margin*3+Font.Height)return;
         using var titleBrush=new SolidBrush(Palette?.Muted ?? Color.FromArgb(80,87,97));
-        string caption=Editable?"Drag displays to arrange · clients snap to touching edges":
+        string caption=Editable?"Drag to move · right-click to resize or align · Apply layout to save":
             hostLayout is not null?"Layout is configured on the Host":
             connectedForLayout?"The Host has not shared an arrangement for this session.":"Connect to view the Host arrangement.";
         e.Graphics.DrawString(caption,Font,titleBrush,new RectangleF(margin,8*scale,
@@ -182,9 +206,10 @@ internal sealed class ArrangementPanel : Panel
 
     protected override void OnMouseDown(MouseEventArgs e)
     {
-        base.OnMouseDown(e);if(!Editable || e.Button!=MouseButtons.Left)return;
+        base.OnMouseDown(e);if(!Editable || e.Button is not (MouseButtons.Left or MouseButtons.Right))return;
         selected=MacBox is {} mb&&ScreenBox(mb).Contains(e.Location)?-3:ScreenBox(RemoteBox).Contains(e.Location)?-1:Placements.FindLastIndex(p=>ScreenBox(p.Map).Contains(e.Location));
         if(selected!=-3&&selected<0 && !ScreenBox(RemoteBox).Contains(e.Location)) {selected=-2;return;}
+        if(e.Button==MouseButtons.Right){EditDisplay(selected);return;}
         dragStart=selected==-3?MacBox:selected==-1?RemoteBox:Placements[selected].Map;mouseStart=e.Location;if(FindForm()?.Visible==true)Capture=true;Invalidate();
     }
     protected override void OnMouseMove(MouseEventArgs e)

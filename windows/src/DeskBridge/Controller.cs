@@ -22,6 +22,8 @@ internal sealed partial class Controller : IDisposable
     // One ordered dispatch consumer. UI revocation and native ledger updates
     // serialize here. No UI calls or waits for window work inside this lock.
     private readonly object receiver=new();
+    private readonly ReceiverReceipts receipts=new();
+    private bool receiptCapable;
     private long receiverFence;
     private bool RouteActive {get {lock(receiver)return session.Active;}}
     internal bool FixtureHoldsInput {get {lock(receiver)return injector.PendingRelease;}}
@@ -29,6 +31,7 @@ internal sealed partial class Controller : IDisposable
     {
         Debug.Assert(Monitor.IsEntered(receiver));
         receiverFence=Stopwatch.GetTimestamp();
+        receipts.EndRoute();
         session.Reset();
         injector.Release();
     }
@@ -94,9 +97,17 @@ internal sealed partial class Controller : IDisposable
             try {
                 if(mode=="Host")throw new InvalidOperationException("Reopen DeskBridge to change mode.");
                 {
-                    int delay=500;
+                    int failures=0;
+                    const int maxAttempts=6;
+                    bool SafeToRetry(){
+                        if(!SharingAllowed()||disposed||paused||suspended||!services.Interactive())return false;
+                        lock(receiver)return peer==null&&!injector.Active&&!injector.PendingRelease;
+                    }
                     while(!owner.IsCancellationRequested && SharingAllowed()) {
+                        bool authenticating=false;
+                        long authenticatedAt=0;
                         try {
+                            if(failures>0&&!SafeToRetry())throw new InvalidOperationException("Reconnect stopped · check local control before connecting.");
                             await UI(()=>view.ConnectionChanged("Connecting to "+host+"…",true),owner);
                             using var tcp=new TcpClient(AddressFamily.InterNetwork);
                             using(var timeout=CancellationTokenSource.CreateLinkedTokenSource(owner.Token)) {
@@ -105,13 +116,30 @@ internal sealed partial class Controller : IDisposable
                                 var address=addresses.FirstOrDefault(a=>a.AddressFamily==AddressFamily.InterNetwork && Lan.Allowed(a)) ?? throw new InvalidOperationException("Host must resolve to a private IPv4 LAN address.");
                                 await tcp.ConnectAsync(address,port,timeout.Token);
                             }
-                            using var p=await PeerConnection.Authenticate(tcp,false,code,null,owner.Token);delay=500;await RunPeer(p,owner,permit);
-                        } catch(Exception e) when(!owner.IsCancellationRequested) {await UI(()=>view.ConnectionChanged("Reconnecting · "+Explain(e),true),owner);}
-                        await Task.Delay(delay,owner.Token);delay=Math.Min(delay*2,5000);
+                            authenticating=true;
+                            using var p=await PeerConnection.Authenticate(tcp,false,code,null,owner.Token);
+                            authenticating=false;authenticatedAt=Environment.TickCount64;
+                            if(failures>0&&!SafeToRetry())throw new InvalidOperationException("Reconnect cancelled · check local control.");
+                            await RunPeer(p,owner,permit);
+                            break;
+                        } catch(Exception e) when(!owner.IsCancellationRequested) {
+                            // RunPeer's finally and the socket's using scope have
+                            // already completed. Never retry a rejected handshake,
+                            // protocol violation, expired command or input fault.
+                            bool transient=e is SocketException or PeerHeartbeatTimeoutException or EndOfStreamException or
+                                IOException {InnerException:SocketException} ||(authenticatedAt==0&&e is OperationCanceledException);
+                            if(authenticating||!transient||!SafeToRetry())throw;
+                            if(authenticatedAt!=0&&Environment.TickCount64-authenticatedAt>=30000)failures=0;
+                            if(++failures>maxAttempts)throw new IOException("Reconnect limit reached · select Connect when ready.");
+                            int delay=Math.Min(500<<(failures-1),5000);
+                            FlightRecorder.Note(FlightId.SharingRecovery,7,failures,delay,e.HResult);
+                            await UI(()=>view.ConnectionChanged($"Reconnecting · {Explain(e)} ({failures}/{maxAttempts})",true),owner);
+                            await Task.Delay(delay,owner.Token);
+                        }
                     }
                 }
-            } catch(OperationCanceledException) { }
-              catch(Exception e) {failed=true;await UI(()=>view.ConnectionChanged("Stopped · "+Explain(e),false),owner);}
+            } catch(OperationCanceledException) when(owner.IsCancellationRequested) { }
+              catch(Exception e) {failed=true;FlightRecorder.Note(FlightId.SharingRecovery,8,e.HResult);await UI(()=>{if(running==owner)view.ConnectionChanged("Stopped · "+Explain(e),false);},owner);}
             finally {await UI(()=> {if(running==owner) {CleanupPeer();running=null;if(!failed)view.ConnectionChanged("Disconnected",false);}},owner);}
         });
     }
@@ -120,14 +148,17 @@ internal sealed partial class Controller : IDisposable
         var attached=UI(()=> {
             if(running!=owner||!p.Connected)return;
             if(permit?.Invoke()==false)throw new OperationCanceledException("Sharing stopped by supervisor.");
-            lock(receiver){peer=p;session.Reset();}
+            lock(receiver){
+                if(injector.PendingRelease)throw new InvalidOperationException("Waiting for Windows input cleanup");
+                peer=p;session.Reset();receiptCapable=false;receipts.EndRoute();
+            }
             shortcutCommands.Reset();peerSuspended=false;clipboardGate.Reset();imageReceiver.Reset();clipboardRevision=0;peerImages=false;peerActions=false;peerIdentify=false;
             RecordClientInput(ClientInputTransition.Attached);
             if(settings.Mode=="Host") {
                 EnsureHostCapture();capture?.RefreshPhysicalState();
             } else injector.Display=locals.FirstOrDefault(d=>d.Primary)??locals.FirstOrDefault();
             if(settings.Mode=="Client")view.Arrangement.PresentHostLayout(null,true);
-            if(this.services.ClientSlot!=DeviceSlots.Mac)Send(new() {Kind="hello",FilesVersion=1,Displays=locals,Code=ScreenshotCollection.ProtocolVersion,LayoutVersion=LayoutView.Version,IdentifyVersion=LayoutView.IdentifyVersion});
+            if(this.services.ClientSlot!=DeviceSlots.Mac)Send(new() {Kind="hello",CollectionCapacity=ScreenshotCollection.MaxCount,FilesVersion=1,Displays=locals,Code=ScreenshotCollection.ProtocolVersion,LayoutVersion=LayoutView.Version,IdentifyVersion=LayoutView.IdentifyVersion,InputReceiptVersion=InputReceipts.Version});
             if(paused||suspended)Send(new() {Kind="suspend"});
             view.ConnectionChanged("Connected — "+(settings.Mode=="Host"?"controlling desktop":"ready for desktop input"),true);
         },owner);
@@ -161,18 +192,23 @@ internal sealed partial class Controller : IDisposable
         async Task Dispatch(Packet packet,long at,CancellationToken token)
         {
             await attached.WaitAsync(token).ConfigureAwait(false);
-            // An upload ACK carries no input or clipboard command. Deliver it
-            // on the same bounded UI chain, in order with the preceding snapshot.
+            // Windows screenshot staging and clipboard lease cleanup have no
+            // route authority. Serialize them with the snapshots they depend
+            // on without stranding a following enter behind presentation.
             bool receipt=packet.Kind=="collection-ack"&&settings.Mode=="Client";
-            bool snapshot=receipt||packet.Kind is "collection-state" or "layout-view";
+            bool windowsClient=settings.Mode=="Client"&&services.ClientSlot==DeviceSlots.Surface;
+            bool batchRelease=windowsClient&&packet.Kind=="batch-release"&&packet.Id is {Length:<=64};
+            bool staging=windowsClient&&packet.Kind is ("collection-image-start" or "collection-image-chunk" or "collection-image-end")
+                &&packet.Id is {Length:<=64}&&packet.Text is null or {Length:<=64};
+            bool snapshot=receipt||batchRelease||staging||packet.Kind is "collection-state" or "layout-view";
             bool down=packet.Kind is ("key" or "button")&&packet.Down;
             // Downs still wait for logical state, including prior layout changes.
             // All receiver packets stay on this single ordered dispatch path.
             if(down&&collectionApplied is {} ready&&!ready.IsCompleted)
                 await Task.WhenAny(ready,projections).ConfigureAwait(false);
             bool routeOnly=IsReceiverPacket(packet)&&(!down||collectionApplied?.IsCompletedSuccessfully==true);
-            if(packet.Kind=="suspend")lock(receiver){if(peer==p)injector.Release();}
-            bool barrier=snapshot?outstanding>=ScreenshotCollection.MaxCount:!routeOnly;
+            if(packet.Kind=="suspend")lock(receiver){if(peer==p){receipts.EndRoute();injector.Release();}}
+            bool barrier=snapshot?outstanding>=15:!routeOnly;
             if(outstanding!=0&&(projections.IsCompleted||barrier)){
                 await projections.ConfigureAwait(false);
                 collectionApplied=null;
@@ -187,10 +223,20 @@ internal sealed partial class Controller : IDisposable
                     if(settings.Mode!="Client"||services.ClientSlot!=DeviceSlots.Surface||
                         packet.LayoutVersion!=LayoutView.Version||!LayoutView.Valid(packet.LayoutDisplays))return;
                     viewData=new(){Kind="layout-view",LayoutDisplays=packet.LayoutDisplays};
-                }else if(receipt)viewData=new(){Kind="collection-ack",Id=packet.Id,Code=packet.Code};
+                }else if(staging){
+                    // Framing has already limited each chunk to 32 KiB. Keep
+                    // only the fields used by the normal verified receiver.
+                    viewData=new(){Kind=packet.Kind,Id=packet.Id,Revision=packet.Revision,Code=packet.Code,
+                        Width=packet.Width,Height=packet.Height,TotalBytes=packet.TotalBytes,Text=packet.Text,
+                        Hash=packet.Kind=="collection-image-start"?packet.Hash:null,
+                        Payload=packet.Kind=="collection-image-chunk"?packet.Payload:null};
+                }else if(batchRelease)viewData=new(){Kind="batch-release",Id=packet.Id};
+                else if(receipt)viewData=new(){Kind="collection-ack",Id=packet.Id,Code=packet.Code};
                 else viewData=new(){Kind="collection-state",Text=packet.Text,Id=packet.Id is {Length:<=36}?packet.Id:null};
                 TaskCompletionSource? applied=packet.Kind=="collection-state"?
                     new(TaskCreationOptions.RunContinuationsAsynchronously):null;
+                // Staging and release reset the early-down allowance. New
+                // presses and subsequent commands wait for the ordered work.
                 if(!receipt)collectionApplied=applied?.Task;
                 projections=Project(projections,viewData,token,applied);
                 outstanding++;
@@ -215,8 +261,8 @@ internal sealed partial class Controller : IDisposable
                         NoteLate(at,false);
                         preparedBatches.Remove(packet.Id!);
                         if(packet.Kind=="batch-prepare")Send(new(){Kind="batch-ready",Id=packet.Id,Code=0});
-                        else SendProgress(packet.Id!,new(){State="Failed",Issued=Math.Clamp(packet.Code,0,15),
-                            Prepared=Math.Clamp(packet.Code,0,15),Detail="Client window was delayed. Collection retained."});
+                        else SendProgress(packet.Id!,new(){State="Failed",Issued=Math.Clamp(packet.Code,0,ScreenshotCollection.MaxCount),
+                            Prepared=Math.Clamp(packet.Code,0,ScreenshotCollection.MaxCount),Detail="Client window was delayed. Collection retained."});
                         return;
                     }
                 }
@@ -276,13 +322,19 @@ internal sealed partial class Controller : IDisposable
         // A slow desktop query must not prevent pause, disconnect or a
         // generation change. Recheck authority and age after it returns.
         if(token.IsCancellationRequested||owner.IsCancellationRequested||!connection.Connected)return null;
+        bool Current()=>!disposed&&!owner.IsCancellationRequested&&!token.IsCancellationRequested&&
+            running==owner&&peer==connection&&connection.Connected;
         bool interactive=services.Interactive();
+        bool heldBefore=false;
+        if(interactive&&services.NativeInput&&packet.Down&&packet.Kind is "key" or "button"){
+            int vk=packet.Kind=="key"?packet.Code:packet.Code switch {1=>1,2=>2,3=>4,4=>5,_=>6};
+            heldBefore=(Native.GetAsyncKeyState(vk)&0x8000)!=0;
+        }
+        Packet? receipt=null;
         lock(receiver){
-            bool Current()=>!disposed&&!owner.IsCancellationRequested&&!token.IsCancellationRequested&&
-                running==owner&&peer==connection&&connection.Connected;
             if(!Current()||at<=receiverFence||paused||suspended||peerSuspended)return null;
             if(!services.NativeInput&&services.Injector is null){session.Accept(packet);return null;}
-            if(!interactive){injector.Release();return "";}
+            if(!interactive){receipts.EndRoute();injector.Release();return "";}
             // Enter can reconcile previous holds. If that needs a slow
             // native release, validate again before moving the pointer.
             if(packet.Kind=="enter"&&injector.PendingRelease){
@@ -300,15 +352,37 @@ internal sealed partial class Controller : IDisposable
             try{
                 if(packet.Kind is "enter" or "move"&&packet.Text is {} id)
                     injector.Display=locals.FirstOrDefault(d=>d.Id==id)??throw new InvalidOperationException("Requested display is unavailable");
+                bool transition=receiptCapable&&packet.Kind is "key" or "button";
+                if(transition){
+                    bool owned=injector.Owns(packet);
+                    // An observed local hold is a veto. A zero key-state reading
+                    // never serves as proof that an injected input was released.
+                    receipts.Before(packet,owned,heldBefore&&!owned);
+                }
                 injector.Receive(packet);
+                if(packet.Kind=="enter"&&receiptCapable)receipts.Enter(packet.Route);
+                if(packet.Kind=="release")receipts.EndRoute();
+                if(transition&&!packet.Down)receipt=receipts.AfterRelease(packet,injector);
                 if(packet.Kind=="enter")RecordClientInput(ClientInputTransition.Entered);
                 else if(packet.Kind=="release")RecordClientInput(ClientInputTransition.Released);
             }catch(InvalidOperationException e){
+                receipts.EndRoute();
                 injector.Release();RecordClientInput(ClientInputTransition.Rejected);
                 return e.Message;
             }
-            return null;
         }
+        // Query the desktop outside the receiver lock. Recheck the same
+        // connection, pause fence and ledger before a single bounded offer.
+        if(receipt!=null&&Current()){
+            bool eligible=services.Interactive()&&permit?.Invoke()!=false;
+            lock(receiver){
+                if(Current()&&at>receiverFence&&!paused&&!suspended&&!peerSuspended){
+                    if(eligible&&injector.Active&&!injector.PendingRelease)connection.TryQueue(receipt);
+                    else receipts.EndRoute();
+                }
+            }
+        }
+        return null;
     }
     private void ReceiverFault(string fault)
     {
@@ -333,8 +407,13 @@ internal sealed partial class Controller : IDisposable
                     view.Arrangement.PresentHostLayout(p.LayoutDisplays,true);
                 break;
             case "hello":
-                if(services.ClientSlot==DeviceSlots.Mac){if(p.Code!=10||!Guid.TryParse(p.Session,out _))throw new InvalidDataException("Mac session-aware Host required");peer!.SessionToken=p.Session;Send(new(){Kind="hello",FilesVersion=1,Displays=locals,Code=10,Text="DB2:Mac",Id=services.ClientProfile});}
+                if(services.ClientSlot==DeviceSlots.Mac){if(p.Code!=10||!Guid.TryParse(p.Session,out _))throw new InvalidDataException("Mac session-aware Host required");peer!.SessionToken=p.Session;Send(new(){Kind="hello",CollectionCapacity=ScreenshotCollection.MaxCount,FilesVersion=1,Displays=locals,Code=10,Text="DB2:Mac",Id=services.ClientProfile});}
                 peerIdentify=p.IdentifyVersion==LayoutView.IdentifyVersion;
+                lock(receiver){
+                    receiptCapable=settings.Mode=="Client"&&services.ClientSlot==DeviceSlots.Surface&&
+                        p.InputReceiptVersion==InputReceipts.Version;
+                    if(!receiptCapable)receipts.EndRoute();
+                }
                 peerImages=p.Code>=ClipboardImages.ProtocolVersion;
                 peerActions=p.Code>=ShortcutCommandGate.ProtocolVersion;
                 peerCollections=p.Code>=ScreenshotCollection.ProtocolVersion;
@@ -431,7 +510,8 @@ internal sealed partial class Controller : IDisposable
                 }
                 RecordClientInput(ClientInputTransition.DisplayChanged);
                 view.Arrangement.SetDisplays(locals,settings.LastRemote,settings);ApplyLayout(false);
-                Send(new() {Kind="hello",FilesVersion=1,Displays=locals,Code=this.services.ClientSlot==DeviceSlots.Mac?9:ScreenshotCollection.ProtocolVersion,Text=this.services.ClientSlot==DeviceSlots.Mac?"DB2:Mac":null,
+                Send(new() {Kind="hello",CollectionCapacity=ScreenshotCollection.MaxCount,FilesVersion=1,Displays=locals,Code=this.services.ClientSlot==DeviceSlots.Mac?9:ScreenshotCollection.ProtocolVersion,Text=this.services.ClientSlot==DeviceSlots.Mac?"DB2:Mac":null,
+                    InputReceiptVersion=services.ClientSlot==DeviceSlots.Surface?InputReceipts.Version:0,
                     LayoutVersion=services.ClientSlot==DeviceSlots.Surface?LayoutView.Version:0,
                     IdentifyVersion=services.ClientSlot==DeviceSlots.Surface?LayoutView.IdentifyVersion:0});
                 view.ConnectionChanged("Display geometry changed — layout refreshed",true);

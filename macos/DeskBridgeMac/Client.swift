@@ -298,7 +298,8 @@ final class MacClient: NSObject, NSApplicationDelegate {
         }
     }
     private func snapshot(_ p: Message) throws {
-        guard let data = p.string("Text").data(using: .utf8), data.count <= 100_000, let state = try JSONSerialization.jsonObject(with: data) as? [String: Any], let rows = state["Entries"] as? [[String: Any]], rows.count <= 15 else { throw WireError("Invalid Host collection snapshot") }
+        guard let data = p.string("Text").data(using: .utf8), data.count <= 100_000, let state = try JSONSerialization.jsonObject(with: data) as? [String: Any], let rows = state["Entries"] as? [[String: Any]], rows.count <= CollectionPolicy.maximum else { throw WireError("Invalid Host collection snapshot") }
+        let limit = try CollectionPolicy.limit(state["Limit"], slots: rows.count)
         let session = state["AuthoritySession"] as? String ?? ""; let rev = (state["StateRevision"] as? NSNumber)?.int64Value ?? 0
         if session == authority && rev <= stateRevision { return }; authority = session; stateRevision = rev
         collectionID = state["CollectionId"] as? String ?? ""; guard UUID(uuidString: collectionID) != nil else { throw WireError("Invalid collection ID") }
@@ -310,12 +311,12 @@ final class MacClient: NSObject, NSApplicationDelegate {
         pendingUploads.formIntersection(Set(entries.keys))
         var retained = Set(entries.keys); retained.formUnion(pendingUploads); retained.formUnion(captureJobs)
         if let recovery = state["Recovery"] as? [String: Any], let list = recovery["Entries"] as? [[String: Any]] { for row in list { if let id = row["Id"] as? String { retained.insert(id) } } }
-        store.retain(retained); update("Connected · Screenshots \(count)/15")
+        store.retain(retained); update("Connected · Screenshots \(count)/\(limit)")
     }
     private func nativeCapture(id: String, sequence: Int64, collection: String?) {
         guard !hostPaused, !sessionSuspended, nativeBatch == nil else { send("collection-fail", ["Id": id, "Text": "Mac unavailable"]); return }
         if let cached = store.image(id), let collection = collection { try? upload(cached, id: id, sequence: sequence, collection: collection); return }
-        guard captureJobs.count < 16 else { send("collection-fail", ["Id": id, "Text": "Capture queue busy"]); return }
+        guard captureJobs.count < CollectionPolicy.maximum else { send("collection-fail", ["Id": id, "Text": "Capture queue busy"]); return }
         guard captureJobs.insert(id).inserted else { return }; let epoch = connectionEpoch
         MacScreens.capture(input.display) { result in
             self.captureJobs.remove(id)
@@ -357,7 +358,7 @@ final class MacClient: NSObject, NSApplicationDelegate {
     }
     private func begin(_ p: Message) throws {
         let id = p.string("Id"); if let old = receipts[id] { progress(id, old); return }
-        guard input.active, !hostPaused, nativeBatch == nil, let focus = prepared[id], let bytes = p.string("Text").data(using: .utf8), let batch = try JSONSerialization.jsonObject(with: bytes) as? [String: Any], batch["Id"] as? String == id, batch["TargetProfile"] as? String == profileID, let ids = batch["Entries"] as? [String], !ids.isEmpty, ids.count <= 15, Set(ids).count == ids.count else { throw WireError("Unprepared batch") }
+        guard input.active, !hostPaused, nativeBatch == nil, let focus = prepared[id], let bytes = p.string("Text").data(using: .utf8), let batch = try JSONSerialization.jsonObject(with: bytes) as? [String: Any], batch["Id"] as? String == id, batch["TargetProfile"] as? String == profileID, let ids = batch["Entries"] as? [String], !ids.isEmpty, ids.count <= CollectionPolicy.maximum, Set(ids).count == ids.count else { throw WireError("Unprepared batch") }
         let start = batch["StartIndex"] as? Int ?? 0; guard start >= 0, start < ids.count else { throw WireError("Invalid retry offset") }
         let sequences = try ids.map { key -> Int64 in guard let row = entries[key], let n = row["Sequence"] as? NSNumber, store.image(key) != nil else { throw WireError("Batch image not staged") }; return n.int64Value }
         guard sequences == sequences.sorted(), Set(sequences).count == sequences.count else { throw WireError("Batch is not FIFO") }

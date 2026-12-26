@@ -7,11 +7,11 @@ namespace DeskBridge;
 
 // The same immutable projection feeds Settings, menu, tooltip and numeric icon.
 // Pending/failed slots retain their recovery identity but are never screenshots.
-internal readonly record struct CollectionCounter(int Captured,int Pending,int Failed,string Origin)
+internal readonly record struct CollectionCounter(int Captured,int Pending,int Failed,string Origin,int Limit=15)
 {
-    internal static CollectionCounter From(CollectionState state)=>new(state.CapturedCount,state.PendingCount,state.FailedCount,state.Origin);
-    internal string Label=>$"Screenshots: {Captured}/15"+(Pending>0?$" · {Pending} pending":"")+(Failed>0?$" · {Failed} failed":"")+(Origin=="Fresh"?"":Origin=="Recovery"?" · restored recovery":" · restored collection");
-    internal string Tooltip(string connection)=>$"DeskBridge — {connection} — {Captured}/15 screenshots"+(Origin=="Fresh"?"":" (restored)");
+    internal static CollectionCounter From(CollectionState state)=>new(state.CapturedCount,state.PendingCount,state.FailedCount,state.Origin,state.Limit);
+    internal string Label=>$"Screenshots: {Captured}/{Limit}"+(Pending>0?$" · {Pending} pending":"")+(Failed>0?$" · {Failed} failed":"")+(Origin=="Fresh"?"":Origin=="Recovery"?" · restored recovery":" · restored collection");
+    internal string Tooltip(string connection)=>$"DeskBridge — {connection} — {Captured}/{Limit} screenshots"+(Origin=="Fresh"?"":" (restored)");
 }
 
 internal sealed class TrayCounter : IDisposable
@@ -22,7 +22,7 @@ internal sealed class TrayCounter : IDisposable
     internal int RenderCount {get;private set;}
     internal static Bitmap Render(int count,int size)
     {
-        if(count is <0 or >15||size is <16 or >128)throw new ArgumentOutOfRangeException();
+        if(count is <0 or >ScreenshotCollection.MaxCount||size is <16 or >128)throw new ArgumentOutOfRangeException();
         var bitmap=new Bitmap(size,size,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         using var g=Graphics.FromImage(bitmap);g.SmoothingMode=SmoothingMode.AntiAlias;
         g.Clear(Color.Transparent);

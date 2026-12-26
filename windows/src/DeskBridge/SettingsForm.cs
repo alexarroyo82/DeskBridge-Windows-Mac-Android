@@ -21,8 +21,8 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox middlePaste=new() {Text="Wheel button pastes while remote",AutoSize=true};
     private readonly ComboBox captureShortcut=new() {DropDownStyle=ComboBoxStyle.DropDownList,Width=80};
     private readonly ComboBox pasteShortcut=new() {DropDownStyle=ComboBoxStyle.DropDownList,Width=80};
-    private readonly Label status=new() {AutoSize=true,Dock=DockStyle.Fill,ForeColor=Color.FromArgb(0,90,158),Padding=new Padding(0,8,0,8)};
-    private readonly Panel viewport=new SettingsViewport {Dock=DockStyle.Fill,AutoScroll=true,Tag="canvas"};
+    private readonly Label status=new() {Dock=DockStyle.Fill,ForeColor=Color.FromArgb(0,90,158),Padding=new Padding(0,8,0,8)};
+    private readonly Panel viewport=new SettingsViewport {AutoScroll=true,Tag="canvas"};
     private readonly System.Windows.Forms.Timer fitTimer=new() {Interval=45};
     private readonly Label roomTitle=new() {AutoSize=true};
     private readonly Label connectionState=new() {AutoSize=true,Padding=new Padding(8,5,8,5)};
@@ -51,16 +51,19 @@ internal sealed class SettingsForm : Form
     private readonly CheckBox collect=new() {Text="Collect DeskBridge screenshots automatically",AutoSize=true};
     private readonly CheckBox autoClear=new() {Text="Auto-clear after completed paste",AutoSize=true};
     private readonly Button restoreBatch=new PaletteButton() {Text="Restore Last Batch",AutoSize=true,Enabled=false};
+    private readonly NumericUpDown collectionLimit=new() {Minimum=Settings.MinimumImages,Maximum=ScreenshotCollection.MaxCount,Width=64};
     private readonly NumericUpDown collectionBudget=new() {Minimum=64,Maximum=1024,Width=80};
     private readonly NumericUpDown pasteDelay=new() {Minimum=500,Maximum=10000,Increment=250,Width=80};
-    private readonly Label collectionCount=new() {Text="Screenshots: 0/15",AutoSize=true};
-    private readonly Label collectionDetail=new() {AutoSize=true,Dock=DockStyle.Fill};
-    private readonly Label batchDetail=new() {AutoSize=true,Dock=DockStyle.Fill,Visible=false};
+    private readonly Label collectionCount=new();
+    private CollectionCounter? presentedCounter;
+    private readonly Panel progressPanel=new() {Dock=DockStyle.Fill};
+    private readonly Label collectionDetail=new() {UseMnemonic=false};
+    private readonly Label batchDetail=new() {UseMnemonic=false};
     private readonly Label resumeHelp=new() {AutoSize=true,Dock=DockStyle.Fill,Visible=false,Tag="muted"};
     private readonly Button prepareResume=new PaletteButton() {Text="Prepare resume",AutoSize=true,Enabled=false,Visible=false};
     private readonly ComboBox selectedCapture=new() {DropDownStyle=ComboBoxStyle.DropDownList,Width=290};
     private bool updatingCaptureChoices;
-    private readonly Label selectionSummary=new() {Text="No screenshot selected",AutoSize=true,Tag="muted"};
+    private readonly Label selectionSummary=new() {Tag="muted"};
     private readonly Button clearCollection=new PaletteButton() {Text="Clear Collection",AutoSize=true};
     private readonly Button cancelBatch=new PaletteButton() {Text="Cancel Batch",AutoSize=true,Enabled=false};
     private ToolStripMenuItem? trayCollection,trayClear,trayCancel,trayRestore;
@@ -73,16 +76,11 @@ internal sealed class SettingsForm : Form
 
     private sealed class SettingsViewport : Panel
     {
-        protected override CreateParams CreateParams
+        internal SettingsViewport()
         {
-            get {
-                const int composited=0x02000000;
-                var parameters=base.CreateParams;
-                // Buffer the visible content and its native child controls
-                // together while WinForms lays out or repaints the viewport.
-                parameters.ExStyle|=composited;
-                return parameters;
-            }
+            // WS_EX_COMPOSITED repeatedly repaints descendants even while a
+            // large settings window is idle. Buffer only this panel's paint.
+            DoubleBuffered=true;
         }
     }
 
@@ -98,6 +96,7 @@ internal sealed class SettingsForm : Form
             FlowDirection=FlowDirection.TopDown,WrapContents=false,Padding=new Padding(24,20,24,20),Tag="canvas"};
         var controls=new Control[12];
         root.SuspendLayout();
+        viewport.Bounds=ClientRectangle;
         Controls.Add(viewport);viewport.Controls.Add(root);
         mode.Items.AddRange(["Host","Client"]);mode.SelectedItem=settings.Mode;address.Text=settings.Host;port.Value=settings.Port;
         controls[1]=Row(Field("Mode",mode),Field("Host address",address),Field("TCP port",port));
@@ -166,30 +165,49 @@ internal sealed class SettingsForm : Form
         connect.Click+=(_,_)=>Guard(()=> {if(Engine?.Started==true) {Engine.Disconnect();settings.AutoConnect=false;automatic.Checked=false;settings.Save();}else {SaveFields();settings.AutoConnect=true;automatic.Checked=true;settings.Save();Engine?.Connect();}});
         pause.Click+=(_,_)=>Engine?.TogglePause();
         var save=new PaletteButton {Text="Save settings",AutoSize=true};save.Click+=(_,_)=>Guard(()=> {SaveFields();status.Text="Settings saved.";});
-        collect.Checked=settings.CollectScreenshots;autoClear.Checked=settings.AutoClearScreenshots;collectionBudget.Value=settings.CollectionBudgetMiB;pasteDelay.Value=settings.BatchPasteDelayMs;
+        collect.Checked=settings.CollectScreenshots;autoClear.Checked=settings.AutoClearScreenshots;collectionLimit.Value=settings.CollectionLimit;collectionBudget.Value=settings.CollectionBudgetMiB;pasteDelay.Value=settings.BatchPasteDelayMs;
         clearCollection.Click+=(_,_)=>ConfirmClear();cancelBatch.Click+=(_,_)=>Engine?.CancelBatch();
         prepareResume.Click+=(_,_)=>Engine?.PrepareBatchResume();
         var copySelected=new PaletteButton {Text="Copy Selected",AutoSize=true};copySelected.Click+=(_,_)=> {if(selectedCapture.SelectedItem is CaptureChoice choice)Engine?.CopySelected(choice.Id);};
         var retrySelected=new PaletteButton {Text="Set retry point",AutoSize=true};retrySelected.Click+=(_,_)=> {if(selectedCapture.SelectedItem is CaptureChoice choice&&Engine?.CollectionBusy==false&&MessageBox.Show(this,"Refocus the destination after this. Next wheel Paste will start at "+choice.Label+". Earlier images are treated as handled. Previously attempted images may already be present; repeating them can duplicate attachments. Set this retry point?","Review retry point",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes)Engine.ArmCollectionRetry(choice.Id);};
         selectedCapture.SelectedIndexChanged+=(_,_)=>{if(!updatingCaptureChoices)UpdateCaptureSummary();};
         restoreBatch.Click+=(_,_)=>Engine?.RestoreLastBatch();
-        var collectionPanel=new TableLayoutPanel {Dock=DockStyle.Fill,AutoSize=true,ColumnCount=1,RowCount=8,Margin=new Padding(0,8,0,4)};
-        collectionPanel.ColumnStyles.Add(new(SizeType.Percent,100));for(int i=0;i<8;i++)collectionPanel.RowStyles.Add(new(SizeType.AutoSize));
+        var collectionPanel=new TableLayoutPanel {Dock=DockStyle.Fill,AutoSize=true,ColumnCount=1,RowCount=7,Margin=new Padding(0,8,0,4)};
+        collectionPanel.ColumnStyles.Add(new(SizeType.Percent,100));for(int i=0;i<7;i++)collectionPanel.RowStyles.Add(new(SizeType.AutoSize));
         collectionCount.Font=new Font(Font.FontFamily,12,FontStyle.Bold);
         collectionPanel.Controls.Add(Row(collectionCount,prepareResume,cancelBatch,clearCollection),0,0);
         collectionPanel.Controls.Add(Row(collect,autoClear),0,1);
-        collectionPanel.Controls.Add(Row(Field("Cache limit (MiB)",collectionBudget),Field("Paste spacing (ms)",pasteDelay)),0,2);
+        collectionPanel.Controls.Add(Row(Field("Images",collectionLimit),Field("Cache limit (MiB)",collectionBudget),Field("Paste spacing (ms)",pasteDelay)),0,2);
         collectionPanel.Controls.Add(Row(Field("Selected screenshot",selectedCapture),copySelected,retrySelected,restoreBatch),0,3);
-        collectionPanel.Controls.Add(batchDetail,0,4);
-        collectionPanel.Controls.Add(collectionDetail,0,5);
-        collectionPanel.Controls.Add(resumeHelp,0,6);
-        collectionPanel.Controls.Add(Row(selectionSummary,new Label{Text="Refocus the destination before using ordinary Ctrl+V.",AutoSize=true,Tag="muted"}),0,7);
+        progressPanel.Controls.AddRange([batchDetail,collectionDetail]);
+        progressPanel.SizeChanged+=(_,_)=>FitProgress();
+        progressPanel.FontChanged+=(_,_)=>FitProgress();
+        collectionPanel.Controls.Add(progressPanel,0,4);
+        collectionPanel.Controls.Add(resumeHelp,0,5);
+        collectionPanel.Controls.Add(Row(selectionSummary,new Label{Text="Refocus the destination before using ordinary Ctrl+V.",AutoSize=true,Tag="muted"}),0,6);
         controls[9]=collectionPanel;
         var inspect=new PaletteButton {Text="Diagnostics…",AutoSize=true};
         inspect.Click+=(_,_)=>DiagnosticsView.Open(Settings.Folder,this);
         var files=new PaletteButton {Text="Shared Files…",AutoSize=true};files.Click+=async(_,_)=>{try{if(Engine!=null)await Engine.OpenFiles();}catch(Exception){MessageBox.Show(this,"Shared Files unavailable. Check Host permission and connection.");}};
         controls[10]=Row(connect,pause,files,save,inspect);controls[11]=status;
         BuildSections(root,controls);
+        ShowCounter();
+        UpdateCaptureSummary();
+        if(settings.Mode=="Host"){
+            // Keep changing connection text from propagating a remeasure
+            // through every settings section while routing input.
+            void Reserve(Control item,string longest){
+                string original=item.Text;
+                item.Text=longest;
+                var size=item.GetPreferredSize(Size.Empty);
+                item.AutoSize=false;
+                item.Size=size;
+                item.Text=original;
+            }
+            Reserve(connectionState,"Listening / connecting");
+            Reserve(connect,"Disconnect");
+            Reserve(pause,"Resume sharing");
+        }
         root.ResumeLayout(false);
         foreach(var choice in new[]{
             ("Follow system",ThemePreference.System),("Light",ThemePreference.Light),("Dark",ThemePreference.Dark)
@@ -217,9 +235,20 @@ internal sealed class SettingsForm : Form
             fitTimer.Stop();
             if(Visible&&WindowState!=FormWindowState.Minimized)fitTimer.Start();
         }
-        viewport.SizeChanged+=(_,_)=>QueueFit();
+        // A fill-docked AutoScroll panel synchronously measures its children
+        // on every intermediate WM_SIZE, even when FitContent is deferred.
+        // Resize the viewport and fit its contents in the same settled turn.
+        ClientSizeChanged+=(_,_)=>QueueFit();
         VisibleChanged+=(_,_)=>QueueFit();
-        fitTimer.Tick+=(_,_)=>{fitTimer.Stop();if(Visible&&WindowState!=FormWindowState.Minimized)FitContent(root);};
+        fitTimer.Tick+=(_,_)=>{
+            fitTimer.Stop();
+            if(!Visible||WindowState==FormWindowState.Minimized||viewport.Parent!=this)return;
+            viewport.SuspendLayout();
+            try{
+                viewport.Bounds=ClientRectangle;
+                FitContent(root);
+            }finally{viewport.ResumeLayout(true);}
+        };
         FitContent(root);
         ApplyAppearance();
     }
@@ -248,7 +277,20 @@ internal sealed class SettingsForm : Form
         var options=Section(Heading("Preferences"),previous[6],previous[7],previous[8]);
         var menu=Row(Jump("Displays",displays),Jump("Pairing",pairingSection),
             Jump("Screenshots",shotsSection),Jump("Preferences",options));
-        var overview=Section(roomTitle,Row(connectionState),status,previous[10],menu,
+        // Isolate routine status text changes from the auto-sized settings tree.
+        // Reserve two lines but still grow for long errors and narrow windows.
+        var statusRow=new Panel();
+        statusRow.Controls.Add(status);
+        void FitStatus(){
+            int width=statusRow.ClientSize.Width;
+            if(width<=0)return;
+            int height=Math.Max(status.Font.Height*2+status.Padding.Vertical,status.GetPreferredSize(new Size(width,0)).Height);
+            if(statusRow.Height!=height)statusRow.Height=height;
+        }
+        statusRow.SizeChanged+=(_,_)=>FitStatus();
+        status.FontChanged+=(_,_)=>FitStatus();
+        status.TextChanged+=(_,_)=>FitStatus();
+        var overview=Section(roomTitle,Row(connectionState),statusRow,previous[10],menu,
             new Label{Text="Appearance",AutoSize=true,Tag="muted",Margin=new Padding(0,8,0,2)},appearance);
 
         Control[] sections=[overview,displays,pairingSection,shotsSection,options];
@@ -307,13 +349,27 @@ internal sealed class SettingsForm : Form
     protected override void OnVisibleChanged(EventArgs e)
     {
         if(!Visible||viewport?.Controls.Count!=1){base.OnVisibleChanged(e);return;}
-        var content=viewport.Controls[0];
-        viewport.SuspendLayout();
-        content.SuspendLayout();
-        try{base.OnVisibleChanged(e);}
-        finally{
-            try{content.ResumeLayout(true);}
-            finally{viewport.ResumeLayout(true);}
+        // A show propagates VisibleChanged to each control. Suspending only
+        // the root still lets nested auto-sized sections measure every row
+        // repeatedly. Resolve children first while their parents are held.
+        List<Control> held=[];
+        void Hold(Control item){
+            if(!item.HasChildren)return;
+            item.SuspendLayout();
+            held.Add(item);
+            if(item==viewport||settings.Mode=="Host")
+                foreach(Control child in item.Controls)Hold(child);
+        }
+        try{
+            Hold(viewport);
+            base.OnVisibleChanged(e);
+        }finally{
+            Exception? failure=null;
+            for(int i=held.Count-1;i>=0;i--){
+                try{held[i].ResumeLayout(true);}
+                catch(Exception ex){failure??=ex;}
+            }
+            if(failure!=null)System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failure);
         }
     }
 
@@ -382,7 +438,7 @@ internal sealed class SettingsForm : Form
         if(macControls is not null)macControls.Visible=host;
         if(mobileControls is not null)mobileControls.Visible=host;
         foreach(var c in new Control[] {mouseShortcuts,softwareShortcuts,middlePaste,captureShortcut,pasteShortcut})c.Enabled=host;
-        collect.Enabled=host;autoClear.Enabled=host;collectionBudget.Enabled=host;pasteDelay.Enabled=host;
+        collectionLimit.Minimum=host?Settings.MinimumImages:1;collect.Enabled=host;autoClear.Enabled=host;collectionLimit.Enabled=collectionBudget.Enabled=host;pasteDelay.Enabled=host;
         Arrangement.AccessibleDescription=host?"Host display arrangement":"Display arrangement is controlled by the Host";
         if(connectionState.Text.Length==0){connectionState.Text="Disconnected";PaintConnectionState();}
         if(status.Text.Length==0)status.Text="Ready to configure your connection.";
@@ -407,7 +463,7 @@ internal sealed class SettingsForm : Form
         settings.Clipboard=clipboard.Checked;settings.AutoConnect=automatic.Checked;settings.EmergencyKey=(int)Keys.F1+emergency.SelectedIndex;
         settings.MouseShortcuts=mouseShortcuts.Checked;settings.SoftwareMouseShortcuts=softwareShortcuts.Checked;settings.MiddleButtonPaste=middlePaste.Checked;
         settings.CaptureShortcutKey=screenshot;settings.PasteShortcutKey=paste;
-        if(newMode=="Host") {settings.CollectScreenshots=collect.Checked;settings.AutoClearScreenshots=autoClear.Checked;settings.CollectionBudgetMiB=(int)collectionBudget.Value;settings.BatchPasteDelayMs=(int)pasteDelay.Value;}
+        if(newMode=="Host") {settings.CollectScreenshots=collect.Checked;settings.AutoClearScreenshots=autoClear.Checked;settings.CollectionLimit=(int)collectionLimit.Value;settings.CollectionBudgetMiB=(int)collectionBudget.Value;settings.BatchPasteDelayMs=(int)pasteDelay.Value;}
         settings.Save();
         if(modeChange&&Engine is not null)Engine=Engine.RecreateForMode();else Engine?.ApplyPreferences();
         if(connectionChange && newMode=="Host") {using var cert=settings.HostCertificate();pairing.Text=settings.PairingCode;}
@@ -498,17 +554,31 @@ internal sealed class SettingsForm : Form
     }
     private sealed record CaptureChoice(string Id,string Label) {public override string ToString()=>Label;}
     internal void MobileStatus(string text)=>mobileStatus.Text=text;
-    internal void CollectionChanged(CollectionState state,string detail,bool busy)
+    // Keep cancellation available immediately. Rendering may follow on a
+    // later turn without enabling destructive actions against an active batch.
+    internal void SetCollectionState(CollectionState state,bool busy)
     {
-        counter=CollectionCounter.From(state);collectionCount.Text=counter.Label;collectionDetail.Text=detail;RefreshTray();
-        PresentBatch(state,busy);
-        if((string?)mode.SelectedItem=="Client") {collect.Checked=state.Enabled;autoClear.Checked=state.AutoClear;collectionBudget.Value=state.BudgetMiB;pasteDelay.Value=state.PasteDelayMs;}
-        UpdateCaptureChoices(state.Entries);
+        counter=CollectionCounter.From(state);
+        if(busy||state.Batch is null)prepareResume.Enabled=false;
         clearCollection.Enabled=!busy&&state.Entries.Count>0;cancelBatch.Enabled=busy;
         restoreBatch.Enabled=!busy&&state.Entries.Count==0&&state.Recovery is not null;if(trayRestore is not null)trayRestore.Enabled=restoreBatch.Enabled;
-        if(trayCollection is not null)trayCollection.Text=collectionCount.Text;
         if(trayClear is not null)trayClear.Enabled=clearCollection.Enabled;
         if(trayCancel is not null)trayCancel.Enabled=busy;
+    }
+    internal void CollectionChanged(CollectionState state,string detail,bool busy)
+    {
+        SetCollectionState(state,busy);
+        if(presentedCounter!=counter){
+            presentedCounter=counter;
+            ShowCounter();
+            if(trayCollection is not null)trayCollection.Text=collectionCount.Text;
+            RefreshTray();
+        }
+        collectionDetail.Text=detail;
+        PresentBatch(state,busy);
+        FitProgress();
+        if((string?)mode.SelectedItem=="Client") {collect.Checked=state.Enabled;autoClear.Checked=state.AutoClear;collectionLimit.Minimum=1;collectionLimit.Value=state.Limit;collectionBudget.Value=state.BudgetMiB;pasteDelay.Value=state.PasteDelayMs;}
+        UpdateCaptureChoices(state.Entries);
     }
 
     private void UpdateCaptureChoices(List<ScreenshotEntry> entries)
@@ -546,16 +616,42 @@ internal sealed class SettingsForm : Form
         UpdateCaptureSummary();
     }
 
-    private void UpdateCaptureSummary()=>selectionSummary.Text=selectedCapture.SelectedItem is CaptureChoice choice
-        ?"Selected: "+choice.Label:"No screenshot selected";
+    // Changing AutoSize labels in these nested flow/table panels measures
+    // the entire settings form. Reserve a common line, growing for longer
+    // captions (e.g. restored collections) without clipping their text.
+    private static void Caption(Label label,string text,string reserve)
+    {
+        if(label.Text==text)return;
+        label.Text=text;
+        var actual=label.GetPreferredSize(Size.Empty);
+        var space=TextRenderer.MeasureText(reserve,label.Font);
+        label.Size=new Size(Math.Max(actual.Width,space.Width),Math.Max(actual.Height,space.Height));
+    }
+    private void ShowCounter()=>Caption(collectionCount,counter.Label,"Screenshots: 20/20 · 20 pending");
+    private void UpdateCaptureSummary()=>Caption(selectionSummary,selectedCapture.SelectedItem is CaptureChoice choice
+        ?"Selected: "+choice.Label:"No screenshot selected","Selected: #0000000000 · Desktop · Captured");
 
+    // Changing an AutoSize label or toggling a table row remeasures the
+    // entire settings form. Keep space for ordinary wrapped progress. Grow
+    // for longer messages, including interrupted batches, at the actual DPI.
+    private void FitProgress()
+    {
+        int width=progressPanel.ClientSize.Width;
+        if(width<=0)return;
+        int HeightFor(Label label)=>label.Text.Length==0?0:label.GetPreferredSize(new Size(width,0)).Height;
+        int batch=HeightFor(batchDetail),detail=HeightFor(collectionDetail);
+        batchDetail.SetBounds(0,0,width,batch);
+        collectionDetail.SetBounds(0,batch,width,detail);
+        int height=Math.Max(3*progressPanel.Font.Height,batch+detail);
+        if(progressPanel.Height!=height)progressPanel.Height=height;
+    }
     private void PresentBatch(CollectionState state,bool busy)
     {
         var batch=state.Batch;
         var interrupted=batch?.State is "Cancelled" or "Uncertain" or "Failed";
         prepareResume.Visible=interrupted&&(string?)mode.SelectedItem=="Host";
         resumeHelp.Visible=interrupted;
-        if(batch is null){batchDetail.Visible=false;prepareResume.Enabled=false;return;}
+        if(batch is null){batchDetail.Text="";prepareResume.Enabled=false;return;}
 
         bool needReceipt=batch.Remote&&batch.Dispatched&&!batch.ReceiptConfirmed;
         int remaining=batch.Entries.Count-batch.Issued;
@@ -564,7 +660,7 @@ internal sealed class SettingsForm : Form
         string summary=$"{status} · {batch.Issued}/{batch.Entries.Count} paste commands dispatched · {remaining} {pending}";
         if(interrupted&&batch.Detail.Length>0&&batch.Detail!=collectionDetail.Text)
             summary+="\n"+batch.Detail;
-        batchDetail.Text=summary;batchDetail.Visible=true;
+        batchDetail.Text=summary;
         prepareResume.Enabled=interrupted&&state.Enabled&&!busy&&state.RetryFromId is null&&
             (needReceipt||remaining>0&&batch.Prepared==batch.Issued);
         if(!interrupted)return;

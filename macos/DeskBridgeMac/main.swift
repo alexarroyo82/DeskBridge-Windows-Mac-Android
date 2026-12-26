@@ -16,6 +16,7 @@ struct DeskBridgeEntry {
             do {
                 fputs("Self-test: entered Swift main, pairing validation\n", stderr)
                 try PairingDialogTests.validation()
+                try CollectionPolicy.selfTest()
                 try FileTransferTests.run()
                 fputs("Self-test: Shared Files listing and wire checks\n", stderr)
                 let reply = Data(#"{"Id":0,"Used":4,"Reserved":0,"Limit":10000000000,"Available":9999900000,"Items":[{"Id":2,"Name":"Résumé","Directory":false,"Size":4,"Hash":"AB"}],"Error":""}"#.utf8)

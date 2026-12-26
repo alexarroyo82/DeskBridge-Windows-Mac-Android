@@ -13,6 +13,8 @@ public sealed record Packet
     public long Sequence { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public long Route {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int FilesVersion {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int CollectionCapacity {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int CollectionCount {get;init;}
     public string? Text { get; init; }
     public string? Id { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public string? Session {get;init;}
@@ -26,6 +28,7 @@ public sealed record Packet
     public List<DisplayInfo>? Displays { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int LayoutVersion {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int IdentifyVersion {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int InputReceiptVersion {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public LayoutDisplay[]? LayoutDisplays {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public long Revision {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int TotalBytes {get;init;}
@@ -73,6 +76,10 @@ public static class Framing
             case "batch-prepare":case "batch-ready":case "batch-begin":case "batch-progress":case "batch-cancel":case "batch-lease":case "batch-release":case "batch-request":
                 if(!Guid.TryParse(p.Id,out _)||p.Text?.Length>50000||p.Revision<0)throw new InvalidDataException("Invalid collection command");break;
             case "pool-offer": if(p.Code!=0 && (p.Code is <1024 or >65535 || p.Text?.Length!=133))throw new InvalidDataException("Invalid file grant");break;
+            case "input-released":
+                if(p.Route<=0||p.Revision<=0||!Guid.TryParseExact(p.Id,"N",out _)||p.Down||p.Session!=null)
+                    throw new InvalidDataException("Invalid input release receipt");
+                break;
             case "layout-view": // Presentation validation is separate from the input session.
             case "ping": case "release": case "identify": case "suspend": case "resume": break;
             case "enter": case "move": if(p.X is < 0 or > 1 || p.Y is < 0 or > 1) throw new InvalidDataException("Coordinates out of range"); break;
