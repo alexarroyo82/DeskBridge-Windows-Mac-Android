@@ -8,8 +8,9 @@ from urllib.parse import unquote
 
 root = Path(__file__).resolve().parents[1]
 expected = {
-    "windows": "37527eb910e7356a010faba959b46f93baa62c42",
-    "macos": "25206cb43b9e36d13b677c0187ebe9cfbbff2d76",
+    "windows": "f6e29bce93eaee15751aa925078e9544833f821c",
+    "macos": "475df8dd02fe6d3e43786c16f2e433fe8c162aa8",
+    "package": "1aecd770a8b15c706697583a19e2f44892629799",
     "android": "f712090697e829a58cad8b2ab5c8adbcdbb2c7f4",
     "tests": "db2312821c2bd07948604c0e2e6d7fac9adeb200",
 }
@@ -42,10 +43,10 @@ for name in git("ls-files").splitlines():
         target = (page.parent / unquote(destination.split("#")[0])).resolve()
         require(target.is_relative_to(root) and target.exists(), f"{name} missing {destination}")
         links += 1
-print(f"RC16 source trees and wrapper match. {links} local links verified.")
+print(f"2.5.0 source trees and wrapper match. {links} local links verified.")
 if "--windows" in sys.argv:
     exe = root / ".phase1/publish/DeskBridge.exe"
     require(sha256(exe.read_bytes()).hexdigest() ==
-            "03d4b16d626d40750fe8b44ea443ba0175a592d5ede8f5270b27f11f4c10d7b7",
-            "Expected the published RC16 executable")
+            "afc77970b9f961aab3cb2308986acf5a7a522fbe08f1aa24941e1f26f0de0b4f",
+            "Expected the published 2.5.0 executable")
     subprocess.run([sys.executable, "tests/windows_smoke.py"], cwd=root, check=True)

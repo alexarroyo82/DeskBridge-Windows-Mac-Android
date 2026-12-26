@@ -8,17 +8,19 @@ DeskBridge began as a way to work across two computers without switching input d
 
 | Your device | What to get | What it does |
 |---|---|---|
-| Windows 11 x64 | [**Windows RC16 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc16/DeskBridge-RC16-Windows-x64.zip) · [Setup](docs/SETUP.md) | Run the same DeskBridge.exe as Host or Client. Self-contained and unsigned. |
-| Apple Silicon Mac, macOS 14+ | [Mac 2.3.0 build 236 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Mac-2.3.0-236-arm64.zip) · [First launch](docs/MAC.md) | Menu-bar Client. Ad-hoc signed. Default Gatekeeper assessment rejected the app. No Developer ID or notarization. |
+| Windows 11 x64 | [**Windows 2.5.0 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip) · [Setup and upgrades](docs/SETUP.md) | One unsigned, self-contained executable for Host and Client. Use the same build on both PCs. |
+| Apple Silicon Mac, macOS 14+ | [**Mac 2.5.0 DMG**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-Mac-2.5.0-238-arm64.dmg) · [Installation and permissions](docs/MAC.md) | Menu-bar Client, build 238. Ad-hoc signed, without Developer ID or Apple notarization. Gatekeeper may block first launch. |
 | Android 12+ | [Android 24003 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Android-24003.zip) · [Install and pair](docs/ANDROID.md) | Signed 2.4.0-mobilefiles.2 APK. Foreground controller and file access. No desktop tile. |
 
-[Windows RC16 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16) · [Windows checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc16/SHA256SUMS-RC16.txt) · [RC15 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc15) · [RC14 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14)
+[2.5.0 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.0) · [SHA-256 checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/SHA256SUMS-2.5.0.txt) · [Changelog and evidence](docs/RELEASE.md) · [Windows RC16 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16) · [Mac 236 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Mac-2.3.0-236-arm64.zip)
 
-[Mac and Android checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/SHA256SUMS-Cross-Platform.txt) · [Mac 237 source kit](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Mac-237-SOURCE.zip)
+**What's new in 2.5.0**
 
-**New in RC16.** The Host skips the redundant transfer of screenshots back to the Surface that captured them. Fresh input can continue while the Surface redraws its screenshot collection after applying the update. [Release details](docs/RELEASE.md)
+- Collect up to **20 screenshots** across Windows and Mac desktops. The default remains **15**. Update every participating desktop before raising the limit.
+- Right-click a display in the Host layout to scale its representation from **25% to 400%** and align it horizontally or vertically. Physical resolution stays unchanged.
+- The Windows settings window avoids repeated idle repainting and unnecessary layout work during resize. This protects input responsiveness when the UI is busy.
 
-Verify the named download before opening. Read the platform guide first. Stop if your device policy refuses installation. Build 237 is a later source revision. The Mac app above is build 236. iOS is unsupported.
+[See the controls](docs/USAGE.md). Verify the download before opening it and respect device policy. For lost Mac control after updating, see [refresh Mac permissions](docs/MAC.md#restore-control-and-screenshots-after-upgrading-to-238). Native iOS and the browser controller (PWA) are on hold and excluded from this release.
 
 ## Connect your first two devices
 

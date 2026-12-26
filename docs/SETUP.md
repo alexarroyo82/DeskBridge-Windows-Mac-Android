@@ -5,7 +5,7 @@
 ## 1 • Set up Windows Host
 
 1. Use an unlocked Windows PC and an intended peer on the same trusted private physical Ethernet or Wi-Fi network. Pick the Windows 11 x64 PC with the keyboard and mouse as Host. For an existing installation, first read **Safe switch** below.
-2. Download the [Windows RC16 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc16/DeskBridge-RC16-Windows-x64.zip) and [SHA-256 list](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc16/SHA256SUMS-RC16.txt) from the [RC16 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16). In PowerShell in the download folder, run `Get-FileHash .\DeskBridge-RC16-Windows-x64.zip` and compare the hash with the ZIP entry. Stop on any mismatch. The automatic source archives contain no Windows executable.
+2. Download the [Windows 2.5.0 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip) and [SHA-256 list](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/SHA256SUMS-2.5.0.txt) from the [2.5.0 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.0). In PowerShell in the download folder, run `Get-FileHash .\DeskBridge-2.5.0-Windows-x64.zip` and compare the hash with the ZIP entry. Stop on any mismatch. The automatic source archives contain no Windows executable.
 3. Use **Extract All** into a stable new local folder. Keep the notices. Check `Get-FileHash .\DeskBridge.exe` inside that folder against the [release record](RELEASE.md). This is unsigned software. Verify provenance before running. Respect system warnings and policy. No administrator launch, service, installer or separate .NET download is needed.
 4. Run **DeskBridge.exe** once. Choose **Pairing**, select **Host** in Mode and review **TCP port**. The Host address field is for the Client. In Windows Settings → Network & internet → the active network's properties find the physical adapter's **IPv4 address**. Use that address or a local hostname resolving to it. Exclude public addresses, VPNs, virtual adapters and URL prefixes.
 5. Choose **Displays → Identify**. Compare the numbered physical screens with the actual desk. Windows owns their physical coordinates. Arrange remote displays in DeskBridge once discovered. Select **Save settings**. Use **Apply layout** for layout changes.
@@ -20,17 +20,17 @@
 | Mac | **Copy Mac code** | 24872 |
 | Android | **Pair Mobile Device** or **Copy Mobile code** | 24873 for the controller |
 
-Use the displayed ports if different. Each manual DB1 value contains a random secret and a certificate fingerprint. RC16 expects the prefix, two separators and two 64-character hexadecimal fields, 133 characters in all. Always copy the whole field. **New host code**, **Revoke Mac pairing** and **Revoke / new Mobile code** replace existing trust. Avoid them for routine connection problems. Changing a pairing can interrupt sharing and clear remembered file access.
+Use the displayed ports if different. Each manual DB1 value contains a random secret and a certificate fingerprint. DeskBridge expects the prefix, two separators and two 64-character hexadecimal fields, 133 characters in all. Always copy the whole field. **New host code**, **Revoke Mac pairing** and **Revoke / new Mobile code** replace existing trust. Avoid them for routine connection problems. Changing a pairing can interrupt sharing and clear remembered file access.
 
 ## 3 • Add the other Windows PC
 
-Extract the same RC16 Windows ZIP separately there. Launch as that PC's normal user. Choose **Pairing → Mode → Client**. Enter **Host address**, the Windows **TCP port**, and paste the complete Windows code. Select **Save settings**, then **Connect**. Allow time for authentication. Check that the Host lists Surface as ready and that the Client sees the Host arrangement. Never transfer the Host profile to the Client.
+Extract the same 2.5.0 Windows ZIP separately there. Launch as that PC's normal user. Choose **Pairing → Mode → Client**. Enter **Host address**, the Windows **TCP port**, and paste the complete Windows code. Select **Save settings**, then **Connect**. Allow time for authentication. Check that the Host lists Surface as ready and that the Client sees the Host arrangement. Never transfer the Host profile to the Client.
 
 The Client layout is read-only. Apply changes on the Host. With an unlocked Client, minimize the main window or leave it behind another application. Closing the main window requests exit. Verify fresh input after minimizing. If control stops, release held input, use the [emergency return and tray controls](TRAY.md) and check both peers before reconnecting. A lost route and a lost heartbeat require different checks. See [Support](SUPPORT.md).
 
 ## 4 • Add a Mac
 
-Use [the native Mac setup guide](MAC.md) with **DeskBridge-Mac-2.3.0-236-arm64.zip**. Build 236 requires Apple Silicon, macOS 14+ and an environment that permits ad-hoc apps. Check the digest and signing limits first. The 237 source kit is optional.
+Follow [Mac installation and pairing](MAC.md) for **DeskBridge-Mac-2.5.0-238-arm64.dmg**. Build 238 requires Apple Silicon, macOS 14+ and an environment that permits ad-hoc apps. Check the digest and signing limits before installation. Keep existing Keychain entries.
 
 ## 5 • Add an Android controller
 
@@ -42,7 +42,9 @@ In Host **Displays**, drag the Surface against the desired edge and the Mac abov
 
 ## Safe switch and rollback
 
-For the previous Windows version, use [RC14 and its own checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14). Keep a matching executable on both Windows PCs. The existing Mac and Android downloads are unchanged.
+Use the same Windows version on both PCs. The 2.5.0 executable reports `2.5.0-expansion.6`. Keep your known-good copies. [Windows RC16](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16) is the previous public release. RC19 was a private trial. If you kept that package, preserve it privately.
+
+**Before downgrading any desktop**, verify pending and interrupted batches, including any retained for restore. Finish them or save all needed images independently. Return the Host limit to 15 and save settings before reverting. Older receivers, including [Mac 236](MAC.md#roll-back), cannot take a larger batch. Avoid restoring 20-image state into an older build. Record the layout and check shared edges again after reverting.
 
 Finish captures, pastes and transfers. Save independent copies of important files. On the Host check **Shared Files → Exit cleanup… → No** and confirm retention before exiting. If uncertain or cleanup is pending, stop the switch. Record the original executable paths, versions and startup targets privately. Exit Client then Host from their trays. Verify complete exit including recovery helpers. Never launch competing copies.
 

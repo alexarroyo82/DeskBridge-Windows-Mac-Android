@@ -8,6 +8,10 @@ The pictures here are direct RC14 control renders from `UiFeatureTests.Render`. 
 
 The Windows Host owns the map. Use **Displays → Identify** to correlate Windows numbers, **S** for Surface and supported Mac overlays. The Windows Client can request the shared labels. An older peer may offer only local identification. On the Host drag remote tiles until they touch the correct local edge, then **Apply layout**. **Reset layout** changes the proposed arrangement. Check before applying. Client display edits are unavailable.
 
+### Resize or align a display
+
+In **Displays** on the Windows Host, right-click the tile and set **Virtual size (%)** between **25 and 400**. Use **100** for its reference size. Set **Left (X)** and **Top (Y)** directly or pick another display as a reference. For example, place a Surface with **Touch left**, then **Center vertically**. For a Mac above the Host, try **Touch above** and **Center horizontally**. Choose **Update preview**, check the shared edge and select **Apply layout**. The preview changes the logical map only. Windows and macOS keep their existing resolutions, orientation and system scaling. The Windows Client shows the Host's map read-only.
+
 A physical seam between two local monitors stays local. Enter a remote tile through a shared segment with no intervening local screen. Move back across the return edge to release the route. Check the active device before typing. Disconnect or pause before handling sensitive information. On Mac, check **Swap Windows Ctrl / Win for Mac** and match the Host Mobile swap preference when used.
 
 Use **Follow system**, **Light** or **Dark** independently on Windows. **Preferences** controls clipboard sharing, emergency key, mouse shortcuts, recognized software shortcuts and wheel-button paste while remote. Save after editing. Keep the three reserved shortcut keys distinct. See [Tray operations](TRAY.md) for connect, pause, startup and exit.
@@ -20,7 +24,9 @@ Enable **Share clipboard (text and images)** on the participating Windows machin
 
 ![Collection panel with five captured items and one pending](images/screenshot-collection.png)
 
-1. With Host shortcuts enabled, **Ctrl+Alt+Shift+F9** captures the target screen by default. Check the active device first. The Host can collect up to 15 screenshots, subject to the cache budget. A pending reservation is still in progress.
+**Choose the batch limit on the Windows Host.** Set **Images** to 5–20 and select **Save settings**. The default is 15. For batches larger than 15 use Windows 2.5.0 on both PCs and build 238 on a participating Mac. Keep 15 or fewer with any earlier desktop. The cache budget can fill before you reach the count limit. Android can trigger actions on a desktop but cannot receive the collection.
+
+1. With Host shortcuts enabled, **Ctrl+Alt+Shift+F9** captures the target screen by default. Check the active device first. Captures keep their reserved order. A pending reservation is still in progress.
 2. Open **Screenshots**. Check the collection count, selection and status. **Copy Selected** prepares one image for ordinary paste. Return focus to the receiving application first.
 3. Focus an image-capable field. Use **Ctrl+Alt+Shift+F10** by default for routed paste. Keep the route and receiving focus stable. You can configure the keys, collection, cache size, paste spacing and auto-clear behavior on the Host.
 4. Queued means waiting. A dispatch receipt means the paste command was issued. Only the destination can confirm that content appeared. Verify the actual document before clearing anything.

@@ -25,7 +25,7 @@ The driver runs two explicit fixture entry points with synthetic data and dispos
 
 ## macOS
 
-The [downloadable Client](MAC.md) is the original app, build 236. The source build below produces 237, with a different menu and its own ad-hoc signature. No compiler is needed to use the 236 ZIP.
+The [downloadable DMG](MAC.md) contains build 238. The same source revision is included here. Keep the sibling `package/` directory for the artwork. No compiler is needed to install the app.
 
 On Apple Silicon, use Xcode command-line tools with Swift and the macOS SDK. The source targets macOS 14 or later. Run `cd macos && bash build.sh`. It compiles into a fresh local build directory, ad-hoc signs, verifies the signature, and runs the native self-test before writing an app ZIP. Use the resulting bundle for an approved trial with a separate macOS account. Existing client settings and Keychain entries belong to the account where they were created.
 
@@ -41,4 +41,4 @@ Use separate binary folders and retain the tested prior package and its checksum
 
 ## Local release check
 
-In a clean Git checkout run `python tools/verify_review.py` with Python 3.11+ and Git. This checks the four published source trees, the wrapper and local links. For a Windows verification of the published RC16 binary only, place the extracted executable in `.phase1/publish/` in a separate disposable checkout and append `--windows`. The smoke driver needs temporary loopback sockets. No live profile is required. Keep receipts private. A new local build should use the smoke driver directly because its revision metadata may differ. These checks can run on an existing private runner. No hosted job is enabled and no account billing or secret is needed.
+In a clean Git checkout run `python tools/verify_review.py` with Python 3.11+ and Git. This checks the five published source and packaging trees, the wrapper and local links. For a Windows verification of the published 2.5.0 Windows binary only, place the extracted executable in `.phase1/publish/` in a separate disposable checkout and append `--windows`. The smoke driver needs temporary loopback sockets. No live profile is required. Keep receipts private. A new local build should use the smoke driver directly because its revision metadata may differ. These checks can run on an existing private runner. No hosted job is enabled and no account billing or secret is needed.

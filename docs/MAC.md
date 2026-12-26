@@ -1,43 +1,42 @@
-# Mac • install and use the menu-bar Client
+# DeskBridge Mac Client · 2.5.0 build 238
 
-**Native app • 2.3.0 build 236 • Apple Silicon • macOS 14 or later.** No compilation required. The separate 237 download is source for a later revision. Install only on a Mac you control or have permission to use. Leave a working installation and its Keychain entries intact.
+Apple Silicon, macOS 14 or later. The menu-bar Client uses **DeskBridge Mac.app** and the existing `local.deskbridge.mac2` bundle identifier and account-specific pairing storage. Keep your Keychain items intact. An update may require fresh privacy approvals. This build has no Developer ID signature or Apple notarization.
 
-**First-launch restriction.** The original app is ad-hoc signed. It passed strict signature verification and the native self-test. Default Gatekeeper assessment rejected it. It has no verified Developer ID or notarization ticket. If your organization requires a notarized app, stop here. [Verification record](RELEASE.md) · [Apple guidance](https://support.apple.com/en-us/102445)
+## Install or upgrade
 
-## Download and verify
+1. Download the [build 238 disk image](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-Mac-2.5.0-238-arm64.dmg) and [checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/SHA256SUMS-2.5.0.txt). In Terminal run `shasum -a 256 ~/Downloads/DeskBridge-Mac-2.5.0-238-arm64.dmg` if you saved it there. Compare all 64 characters against `9f732fd1e9010d84d099c201047678388dde940a971d0736409049b73c0fa085`. Stop on a mismatch.
+2. Finish transfers and pending pastes. Quit the existing Mac client on each signed-in account using it. Preserve a copy of the existing app outside Applications. Keep the settings and Keychain entries intact.
+3. Double-click the DMG, drag **DeskBridge Mac** onto **Applications** and choose **Replace** if upgrading. Eject the image. Open **DeskBridge Mac** from Applications under the same macOS account.
+4. The app is ad-hoc signed and has no Apple notarization. The default Gatekeeper assessment rejected the extracted copy. For an unverified-developer warning only, if you have verified the hash, trust this build and local policy allows it, use Apple's per-app option under **System Settings → Privacy & Security → Open Anyway** after attempting launch. See [Apple’s guide](https://support.apple.com/en-us/102445). Stop if macOS reports malware, damage or an integrity failure. Do not disable Gatekeeper or remove quarantine.
+5. Check the existing connection in the **DB** menu. Approve only expected DeskBridge requests, including any prompts for the existing Keychain item, Local Network or pasteboard access. If a previously working pairing is missing, stop and preserve the current settings and Keychain entries.
 
-1. In Apple menu → About This Mac check for an Apple chip and macOS 14+. There is no Intel build. Open the [release page](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2).
-2. Download **[DeskBridge-Mac-2.3.0-236-arm64.zip](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Mac-2.3.0-236-arm64.zip)** and **[SHA256SUMS-Cross-Platform.txt](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/SHA256SUMS-Cross-Platform.txt)**. Keep the original ZIP for verification. If a browser automatically expands it, use a download option that retains the ZIP.
-3. In Terminal type `shasum -a 256`, add a space, drag the downloaded ZIP into Terminal and press Return. The first 64 characters must match both the entry for this filename and the digest below. Confirm independently with the owner if unsure of origin.
+## Restore control and screenshots after upgrading to 238
 
-```text
-1a74a0411deeb054b2d9d3a472f5d61bc39986efe4fab6c5d122050d9db770a1
-```
+**Verified on the owner's Mac mini.** Toggling the existing entries was insufficient. Normal operation returned after the owner removed DeskBridge from all three lists below, added the updated app back and enabled all three. Use this procedure if control or capture fails after the upgrade.
 
-4. Double-click the ZIP in Finder. Locate the app next to LICENSE inside the extracted folder. In Terminal type `cd`, add a space, drag the folder **containing** the extracted **DeskBridge Mac.app** into Terminal and press Return. Run these checks before opening the app.
+1. Quit DeskBridge Mac. In the affected macOS account, open **System Settings → Privacy & Security**.
+2. Remove only the old **DeskBridge Mac** entry from each of these lists. Leave the app itself in Applications.
+   - **Screen & System Audio Recording**
+   - **Input Monitoring**
+   - **Device Control & Data Access**
+3. In each list, add **/Applications/DeskBridge Mac.app** again and enable it. Select the installed build 238 copy. Avoid selecting a backup or the copy on the disk image.
+4. Reopen DeskBridge Mac. In **DB → Permissions…**, check **Accessibility** and **Screen capture**. This dialog reports those two checks only. Verify **Input Monitoring** in System Settings. Test pointer movement, scrolling, typing and a new screenshot from the Mac.
 
-```sh
-shasum -a 256 "DeskBridge Mac.app/Contents/MacOS/DeskBridgeMac"
-codesign --verify --deep --strict --verbose=2 "DeskBridge Mac.app"
-codesign --display --verbose=4 "DeskBridge Mac.app"
-```
+These are the labels on the tested Mac. Apple has [changed the control categories across macOS versions](https://developer.apple.com/news/?id=oqng0zjk). If your Mac uses different labels, follow its [Accessibility prompts](https://support.apple.com/guide/mac-help/mh43185/mac). Do not grant Full Disk Access or a protection override as a substitute.
 
-Expect executable SHA-256 `c331901b0b29929f016b1095d02a722aed5f2351c058f4359bfb7b5a633cb5d0`, successful verification, identifier `local.deskbridge.mac2` and `Signature=adhoc`. This checks integrity only. Stop on any mismatch.
+## What build 238 checks
 
-## Install and open
-
-1. Place the verified **DeskBridge Mac.app** in Applications on your Mac. If Finder offers to replace an existing copy, cancel. Never run two copies in one account.
-2. Open it normally from Finder. If macOS reports only that it cannot verify this developer or check the app, review [Apple's first-open guidance](https://support.apple.com/en-us/102445). Only when you trust the source, have verified both digests and local policy permits it, you may choose the individual app's **Open Anyway** under System Settings → Privacy & Security after the first attempt. Confirm only this app. No first-launch exception was created during packaging.
-3. If approval is unavailable, a managed restriction applies, or macOS reports malware, revocation or damage, **stop**. Never disable Gatekeeper or remove quarantine. A clean downloaded launch on a second Mac has not been tested.
-4. Look for **DB · count** in the menu bar. No permanent desktop window is expected. The active account must be unlocked.
+- **Remote control and paste shortcuts** require permission to post input events. DeskBridge checks `CGPreflightPostEventAccess()` and reports it as **Accessibility**. The client receives commands from the Host and posts mouse, scroll and keyboard events to the active Mac session.
+- **Taking a new Mac screenshot** requires [screen capture access](https://support.apple.com/guide/mac-help/control-access-screen-system-audio-recording-mchld6aa7d23/mac). DeskBridge checks `CGPreflightScreenCaptureAccess()` and uses ScreenCaptureKit for a still image. This operation does not record audio. If the first attempt requests permission, grant it and retry that capture.
+- **[Input Monitoring](https://support.apple.com/guide/mac-help/mchl4cedafb6/mac)** covers observing keyboard, mouse or trackpad activity while other apps are in use. The reviewed client posts events using `CGEvent.post(tap:)`. No system-wide input listener or separate listen-access check was found. The successful recovery established that the three settings worked together. It did not establish whether Input Monitoring was independently required.
 
 ## Connect to the desk
 
 1. Select **DB** and check the connection status. Keep local control available while setting up.
-2. Open **Permissions…**. In System Settings → Privacy & Security approve Accessibility for shared keyboard and mouse input. Approve screen capture under Screen Recording or Screen & System Audio Recording for screenshots if wanted. Allow Local Network and pasteboard access when prompted for those functions. Check each account independently. Follow macOS instructions if relaunch is required. Full Disk Access and Input Monitoring are unnecessary.
+2. Open **Permissions…** and check the controls above. Allow expected Local Network and pasteboard requests for the features you use. Check each account independently.
 3. Complete [Host setup](SETUP.md). On Windows use **Pairing → Copy Mac code**. Transfer privately with a trusted password manager or end-to-end encrypted channel. Avoid clipboard synchronization, email, shared screenshots and manual transcription. Check the Host's private address and Mac port.
 4. In **DB → Host and Mac pairing…** enter that address without URL or port, the TCP port (normally 24872) and the complete Mac-specific code. Choose **Save and Connect**. Confirm the active account is connected and the Host sees the Mac. Pairing is account-specific. Preserve Keychain data.
-5. On Windows **Displays**, drag the Mac tile to touch the intended local edge, then **Apply layout**. Use Host **Identify** where supported. Build 236 has no menu command to initiate identification. Cross through the shared edge with buttons released, move, scroll, type in TextEdit, release and return. The Windows Host owns the arrangement.
+5. On Windows **Displays**, drag the Mac tile to touch the intended local edge, then **Apply layout**. Use Host **Identify** where supported. Build 238 can request display identification from the DB menu. Cross through the shared edge with buttons released, move, scroll, type in TextEdit, release and return. The Windows Host owns the arrangement.
 
 ## Daily use and recovery
 
@@ -45,8 +44,19 @@ Expect executable SHA-256 `c331901b0b29929f016b1095d02a722aed5f2351c058f4359bfb7
 - Try harmless clipboard text and a small image. Use the Host's capture shortcut on the Mac, then a compatible paste destination. Verify visible results. Use **Shared Files…** after a separate Mac file grant. Try **Upload…**, **Download…** and **Copy All…** with disposable data. See [Daily use](USAGE.md).
 - Enable **Start at login** per account if wanted. Check Login Items if macOS requires approval. Keep the active account unlocked. Locking or switching accounts can suspend input. Login and protected fields are outside scope.
 - Finish transfers, release keys and select **Disconnect** to stop the connection or **Connect** to resume. **Quit** exits the app. If the menu is absent check that the app started under this user. If connected without control check Accessibility, active account and display alignment. For capture-only problems check capture access. For authentication problems verify the Mac-specific code and network before changing anything. Preserve existing trust and see [Support](SUPPORT.md).
-- For a rollback, disable **Start at login** if enabled for the trial, disconnect and quit. Keep earlier bundles and account data private. Do not delete credentials or overwrite an existing app to troubleshoot.
 
-## Optional source evaluation • build 237
+## Short physical check
 
-For developers only, **DeskBridge-Mac-237-SOURCE.zip** adds menu-initiated display identification. It is a separate build from the recovered app. Verify the source ZIP against **SHA256SUMS-Cross-Platform.txt**, extract to a fresh location and follow [Build and test](BUILD.md). This uses Apple tools, ad-hoc signing, strict verification and a required self-test. Never use an intermediate app after a failed build. Preserve any working installation.
+- Use the same 20-capable Windows build on the Host and Surface. Confirm Mac control, return to each Windows display, scrolling, key and button release, normal clipboard and Shared Files.
+- Start with a small batch. On the Host set **Images** to **20** and save. Capture numbered test images from all three desktops, including 16–20 from the Mac. Verify all 20 reach the intended Windows destination once and in order.
+- Use a fresh batch of 20 for delivery to the Mac. Check the 21st reservation is refused, the active batch clears when complete and crossing after the final command does not repeat it. For an interruption, verify the batch is retained and nothing is automatically pasted elsewhere. Check storage if captures are refused early. The limit is a count ceiling, not a storage guarantee.
+
+## Roll back
+
+Resolve or preserve any unfinished batch first. Set the Host limit back to 15. Build 236 cannot receive a larger batch, including a restored one. Quit build 238 on every active Mac account. Restore the saved **DeskBridge Mac.app** to Applications or extract the [original 236 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Mac-2.3.0-236-arm64.zip) and copy that app back. Reopen under the original account without changing Keychain or settings.
+
+Check the 236 archive against [its original checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/SHA256SUMS-Cross-Platform.txt). Do not restore old credentials to work around a revocation.
+
+## Build evidence
+
+The native build and the copy from the verified disk image passed strict signature verification and offline self-tests. The owner installed build 238, restored control using the procedure above and verified 20-image capture and paste. The native executable `Contents/MacOS/DeskBridgeMac` has SHA-256 `9d6fcc55641baf385b5fbd56b558eee63a2f8c7bd4c95fe10cbab0d554c78923`. [Build from source](BUILD.md) if desired.

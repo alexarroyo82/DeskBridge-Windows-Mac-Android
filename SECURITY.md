@@ -4,7 +4,7 @@ This application can send input and transfer sensitive content. Evaluate on auth
 
 ## Mac distribution
 
-The [Mac 236 app](docs/MAC.md) is ad-hoc signed. The signature seals its contents without an Apple-verified publisher. It passed strict integrity checks and failed default distribution assessment. Confirm the expected hash through a trusted channel. Use only authorized devices where local policy permits this kind of app. Never disable Gatekeeper, strip quarantine, grant unrelated permissions or override a malware or damage warning. Require Developer ID signing and notarization for environments that need those assurances.
+The [Mac 238 app](docs/MAC.md) is ad-hoc signed. The signature seals its contents without an Apple-verified publisher. It passed strict integrity checks and failed default distribution assessment. Confirm the expected hash through a trusted channel. Use only authorized devices where local policy permits this kind of app. Never disable Gatekeeper, strip quarantine, grant unrelated permissions or override a malware or damage warning. Require Developer ID signing and notarization for environments that need those assurances.
 
 ## Boundaries
 

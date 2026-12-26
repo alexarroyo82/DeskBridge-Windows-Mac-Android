@@ -1,6 +1,75 @@
 # DeskBridge releases
 
-## Windows RC16 · December 17, 2026
+## [2.5.0](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.0) · December 26, 2026
+
+[**Windows 11 x64 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip) · [**Apple Silicon DMG**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-Mac-2.5.0-238-arm64.dmg) · [**Android 24003 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Android-24003.zip) · [SHA-256 checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/SHA256SUMS-2.5.0.txt)
+
+Use the same Windows executable on the Host and Client. Update participating desktops before increasing the screenshot limit. Android users can keep their existing app.
+
+### What's new
+
+- **Screenshot batches.** The Windows Host still defaults to 15 images. In **Screenshots**, set **Images** to 5–20 and save settings. Windows and Mac build 238 support 20 in order, subject to the cache budget. Paste, cancellation, receipt-based resume and completed-batch cleanup remain available. Check the destination before retrying an interrupted paste. A dispatched command cannot guarantee that the receiving app accepted an image.
+- **A more flexible display map.** Right-click a tile in the Host's **Displays** view, choose a virtual size from **25% to 400%** and align edges or centers horizontally and vertically. Select **Update preview**, then **Apply layout**. The Windows Client follows the Host's arrangement. Physical resolutions and system scaling stay unchanged.
+- **Mac installation.** Build 238 supports 20 images and comes in a drag-and-drop disk image. It retains the app identifier and account-based Keychain storage.
+- **Android.** The original signed 24003 distribution remains a foreground controller with separately authorized Shared Files access. It can trigger capture or paste on the active desktop. It cannot receive a desktop screenshot collection. Native iOS and the PWA remain on hold.
+
+### Why the Windows settings window could interrupt sharing
+
+Physical testing exposed repeated `UiExpired` stops. Even with no user activity, a maximized settings window could repeatedly repaint its child controls. Under contention, the UI thread could miss its progress deadline. The safety monitor then retired sharing and the authenticated sessions. Windows now buffers the scrolling panel locally, avoids repainting the whole control tree and waits for resize activity to settle before sizing the viewport and fitting its contents together.
+
+| Controlled Windows comparison | Previous behavior | Corrected behavior |
+|---|---:|---:|
+| Idle child paint callbacks in about two seconds | 3,496 | 0 |
+| Host UI thread CPU time over the same interval | 1,547 ms | 16 ms |
+| Maximum observed UI heartbeat gap under matched contention | 656 ms | 31 ms |
+| Original authenticated session in that test | Lost | Preserved |
+
+The idle comparison used a maximized 1920 × 1009 client area at 96 DPI. The contention comparison used a real WinForms message loop, authenticated loopback and competing work on one logical CPU. These measurements describe this UI workload. They cannot predict total Windows CPU savings or guarantee recovery under every load.
+
+The 250 ms input freshness limit and 650 ms safety lease remain in force. Automatic recovery is bounded and requires safe retirement, verified input release where required and fresh authentication. Ambiguous ownership or a genuine stall can still stop sharing and require manual Connect.
+
+### Install and upgrade
+
+- **Windows** · [Setup and rollback](SETUP.md). Verify the ZIP, then extract it into a new folder on each PC. The self-contained unsigned executable reports `2.5.0-expansion.6`. Before switching, finish transfers, confirm Shared Files exit cleanup is off, exit both old copies and back up each closed profile privately.
+- **macOS 14+ on Apple Silicon** · [Mac installation and pairing](MAC.md). Quit the old Client, keep a backup, open the verified DMG and drag **DeskBridge Mac** to **Applications**. Replace the old copy if upgrading, eject and reopen from Applications under the same account. Keep the existing pairing. The app is **ad-hoc signed, without Developer ID or Apple notarization**. Default Gatekeeper assessment rejected the app. For an unidentified-developer warning only, if you verified the hash, trust this build and policy permits, follow [Apple's per-app Open Anyway procedure](https://support.apple.com/en-us/102445). Stop for malware, damage or policy warnings. Never disable Gatekeeper.
+- **Android 12+** · [Install and pair the unchanged controller](ANDROID.md).
+
+### If mouse or keyboard control fails after a Mac upgrade
+
+Quit DeskBridge Mac. In **System Settings → Privacy & Security**, remove the old DeskBridge entry from **each** list below. Add the updated `/Applications/DeskBridge Mac.app` back to each list and enable it. Relaunch and test control and capture.
+
+1. Screen & System Audio Recording
+2. Input Monitoring
+3. Device Control & Data Access
+
+Simply toggling the old entries failed on the tested Mac. Removing and re-adding all three restored control. The client checks permission to post input events (Accessibility) and screen capture access for screenshots. It does not independently check Input Monitoring. The combined result cannot establish that every Mac requires it. Labels vary by macOS version.
+
+### Verification and rollback
+
+The owner reported reliable use of the tested Windows build so far, verified virtual resizing and tested 20-image capture and paste with Mac 238. Windows fixture results and physical observations have different scopes. [Source revision](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/commit/c2c6d68175c1d9c2527ae2afd405fb24d8ae87d3) · [MIT license](../LICENSE)
+
+Preserve unfinished batches and return the limit to 15 before using older desktops. Use [Windows RC16](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16) on both PCs for public rollback or restore [Mac 236](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Mac-2.3.0-236-arm64.zip) under the original account. Keep backups and pairing data private.
+
+#### Artifact identities
+
+| Item | SHA-256 |
+|---|---|
+| DeskBridge.exe · 119,265,602 bytes | `afc77970b9f961aab3cb2308986acf5a7a522fbe08f1aa24941e1f26f0de0b4f` |
+| Mac 238 disk image | `9f732fd1e9010d84d099c201047678388dde940a971d0736409049b73c0fa085` |
+| DeskBridgeMac executable inside the app | `9d6fcc55641baf385b5fbd56b558eee63a2f8c7bd4c95fe10cbab0d554c78923` |
+| Existing Android ZIP | `f8fb43fdc9e109001f3a69caa71753d05bde1927b40e56729307fa5f3ef807d5` |
+
+The public Windows ZIP includes updated public guides and notices around the unchanged tested executable. Use the [download manifest](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/SHA256SUMS-2.5.0.txt) for the archive digests. The Mac DMG is byte-identical to the tested image. The Android link serves the existing archive.
+
+#### What the checks covered
+
+The matched comparison above isolated the repaint mechanism. Two preliminary message-loop controls timed out. A first change to panel buffering alone still failed a separate connected resize trial and lost motion under pressure. The final build also defers viewport layout. The controlled failure demonstrates a cause of UI starvation. Individual field stops lacked exact UI stacks.
+
+- Windows 2.5.0-expansion.6 passed 59/59 two-process checks. The original peers, broker and route survived all 41 connected checkpoints. A 20-image run pasted in order with 3,052 moves and 763 scrolls delivered and a peak observed UI gap of 93 ms. Release checks refused automatic recovery with missing proof or held controls.
+- Other Windows results included 17/17 window continuity, 12/12 presentation, 7/7 layout, 116/116 built-in checks and 40/40 three-device checks. These used isolated windows, test input and capture adapters and a protocol stand-in for the Mac.
+- The native arm64 app and the mounted DMG copy passed strict signature checks and offline self-tests. Native verification and the owner's physical observations do not imply Apple distribution approval. See [limits](LIMITS.md).
+
+## Windows RC16 · rollback · December 17, 2026
 
 [Download Windows x64](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc16/DeskBridge-RC16-Windows-x64.zip) · [SHA-256 list](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc16/SHA256SUMS-RC16.txt) · [Setup and rollback](SETUP.md) · [Release notes](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16)
 
@@ -73,9 +142,9 @@ All 28 locally referenced qualification receipts matched the retained SHA-256 ma
 
 These are separate test scopes. Do not sum counts into a coverage metric. See `WindowProcessTests.cs`, `WindowContinuityTests.cs`, `FlightTests.cs`, `PoolQualification.cs` and [tests/windows_smoke.py](../tests/windows_smoke.py). Original receipts, including failures, remain private.
 
-## Platform evidence and download map
+## Historical 2.4.0 download map and evidence
 
-Use [RC16](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16) for Windows and the current support guides. The [Mac and Android release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2) retains the existing packages and [their checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/SHA256SUMS-Cross-Platform.txt). Its Windows download and bundled guides are historical RC14 copies. For the Mac ZIP the license is outside the signed bundle. The original extracted app passed native offline tests. The repack check compared every bundle file and mode without a fresh native launch.
+The [RC16](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16) release preserves the previous Windows build and its guides. The [Mac and Android release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc14-review.2) retains the existing packages and [their checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/SHA256SUMS-Cross-Platform.txt). Its Windows download and bundled guides are historical RC14 copies. For the Mac ZIP the license is outside the signed bundle. The original extracted app passed native offline tests. The repack check compared every bundle file and mode without a fresh native launch.
 
 | Named asset | What it contains | Instructions |
 |---|---|---|
@@ -83,7 +152,7 @@ Use [RC16](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releas
 | DeskBridge-Android-24003.zip | Original signed APK and runtime notices | [Android](ANDROID.md) |
 | DeskBridge-Mac-2.3.0-236-arm64.zip | Original menu-bar Client for Apple Silicon macOS 14+, ad-hoc signed and unnotarized | [Installation and first launch](MAC.md) |
 | DeskBridge-Mac-237-SOURCE.zip | All 14 Mac source, build and test files. Requires an Apple Silicon build. | [Mac](MAC.md) |
-| DeskBridge-RC16-Support.md and DeskBridge-RC16-Support.zip | Single reference and illustrated folder from this same revision | [AI support](AI-SUPPORT/START-HERE.md) |
+| DeskBridge-RC16-Support.md and DeskBridge-RC16-Support.zip | Single reference and illustrated folder from the RC16 revision | [AI support](AI-SUPPORT/START-HERE.md) |
 
 ### Mac • recovered app, December 15, 2026
 
@@ -97,11 +166,11 @@ Use [RC16](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releas
 | Packaging | A metadata-preserving copy was staged separately. The archive allowlist includes only the executable, Info.plist and CodeResources. Private per-machine attributes and account state are excluded. All three files and their modes matched the installation after extraction. |
 | Native checks | On Apple Silicon macOS 27.2.1 with Xcode 27.2, plist lint, strict deep signature verification and offline self-test passed on the staged bundle and again after native extraction. Covered pairing validation, frame and PNG vectors, key mapping, session eligibility, file publication, collision, digest, cancellation, retirement and upload negotiation. |
 | Distribution | Gatekeeper enabled. `spctl` rejected automatic execution approval (3). `syspolicy_check distribution` failed (70), reporting ad-hoc signing and no stapled notarization ticket. No notarization workflow applied. Launch only where local policy permits per-app approval. No downloaded Finder launch or new account permission changes tested. |
-| Windows RC14 | Build 236 and the current tree use identical protocol vectors. Native vectors passed. The retained 236 and 237 sources share wire, file and input implementations. Host protocol fixtures and prior owner use support compatibility. No fresh authenticated RC14-to-236 hardware test or proof of every GUI workflow. |
+| Windows RC14 | Build 236 and the RC14 tree use identical protocol vectors. Native vectors passed. The retained 236 and 237 sources share wire, file and input implementations. Host protocol fixtures and prior owner use support compatibility. No fresh authenticated RC14-to-236 hardware test or proof of every GUI workflow. |
 
-**Source distinction.** The published app is the original installed executable, without a rebuild or re-signing. Its plist matches the retained 236 source. These checks establish artifact identity, without claiming a reproducible binary build.
+**Source distinction.** The original published app is the original installed executable, without a rebuild or re-signing. Its plist matches the retained 236 source. These checks establish artifact identity, without claiming a reproducible binary build.
 
-- **Latest source.** 2.3.0 build 237, engineering commit `cd635c2fdb72cdad9f038dbec0ba893dae584f62` on Dec 9, 2026. Git subtree `25206cb43b9e36d13b677c0187ebe9cfbbff2d76`. Relative to 236, only the menu client, plist and build script changed. The new Identify action uses the Host protocol. Target arm64, macOS 14+. No Intel claim.
+- **Historical source.** 2.3.0 build 237, engineering commit `cd635c2fdb72cdad9f038dbec0ba893dae584f62` on Dec 9, 2026. Git subtree `25206cb43b9e36d13b677c0187ebe9cfbbff2d76`. Relative to 236, only the menu client, plist and build script changed. The new Identify action uses the Host protocol. Target arm64, macOS 14+. No Intel claim.
 - **Prior reference.** Build 236 source kit dated Nov 23, SHA-256 `d0011bc194d27332b9cd276e2e8efdad73eec34721bcdcb24b0ff769f93e3c87`. All 14 tracked files agree with the Dec 8 baseline `c3db7a61febb6439a06c7d06b2c4663f4a99c4f6`, Mac tree `d252cbfdb6600a835922bf184f77940986a6af89`. These identifiers describe source. The earlier build 235 kill remains unexplained. Its failure does not count as a pass for either build.
 
 ### Android • signed controller available
