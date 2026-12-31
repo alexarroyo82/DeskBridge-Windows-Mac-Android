@@ -4,9 +4,9 @@
 
 Start with the [operating instructions](OPERATING-INSTRUCTIONS.md) and [copyable prompt](PROMPT.md). You can give the public reference to a preferred AI assistant for setup and troubleshooting. Never include live pairing codes, personal screenshots, exported diagnostics, private paths or data from your desk. The [MIT license](../../LICENSE) covers the project material. This is self-help with no guaranteed support.
 
-### Take the reference with you
+## Take the reference with you
 
-From the [release page](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.1), download **DeskBridge-2.5.1-Support.md** for a single text attachment or **DeskBridge-2.5.1-Support.zip** for a browsable folder. Verify against **SHA256SUMS-2.5.1.txt**. Use these guides for installation instead of historical tag documents. Extract the whole ZIP and open this file in a Markdown reader. The text edition contains the same guidance without the illustrations. No repository login is needed to read a local copy. Source paths identify components in the repository and are not required to use the reference.
+The [Windows 2.5.1 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.1) includes two offline editions. Choose the [single Markdown document](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Support.md) for a text attachment or the [illustrated ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Support.zip) for browsing. Check the file against [SHA256SUMS-2.5.1.txt](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/SHA256SUMS-2.5.1.txt). For the illustrated edition, extract the entire folder and open `docs/AI-SUPPORT/START-HERE.md` in a Markdown reader.
 
 | Task | Read in this order |
 |---|---|
@@ -17,6 +17,6 @@ From the [release page](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-A
 | Resolve a symptom | [Decision guide](../SUPPORT.md), [safety and storage](../../SECURITY.md), rollback in First connection |
 | Explain a design | [Architecture](../ARCHITECTURE.md), [case study and owner decisions](../CASE-STUDY.md), [build](../BUILD.md), [components](../THIRD-PARTY.md) |
 
-### Keeping this portable
+## Which edition should I use?
 
-The verified scope is the snapshot described in the release record. Reconcile future changes with source, real UI labels, negative tests and field evidence. Update this version line, the release record, impacted decision branches, setup and limits together. Regenerate the offline editions from the same reviewed Markdown, inspect any replacement images, validate links and hashes, and retain previous evidence privately. Never silently transfer these results to another version.
+The downloads preserve the documentation packaged on release day. Windows 2.5.1 is available from the release page above. Use the [current setup guide](../SETUP.md) and [release history](../RELEASE.md) for the latest instructions and corrections. Check the executable checksum to distinguish the public build from the earlier trial with the same version label.

@@ -25,7 +25,13 @@ The driver runs two explicit fixture entry points with synthetic data and dispos
 
 ### Prepare a public Windows binary
 
-Use a clean, isolated copy of the reviewed source. For the public single-file build, add `-p:DebugType=None`, `-p:DebugSymbols=false`, and `"-p:PathMap=$((Get-Location).Path)=/_/windows"` to the publish command above while in `windows/`. These options omit app debugging symbols and map compiler-emitted source paths to a neutral root; they do not change app code or dependency versions. Keep normal developer builds unchanged. Before packaging, inspect the executable and its embedded assemblies for private paths, confirm that no PDBs ship, and qualify the exact new executable. A rebuild has its own SHA-256 even when the displayed build version is unchanged.
+Use a clean, isolated copy of the [tagged source](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/tree/v2.5.1). For a public single-file build, include these additional arguments in the publish command while in `windows/`.
+
+```powershell
+-p:DebugType=None -p:DebugSymbols=false "-p:PathMap=$((Get-Location).Path)=/_/windows"
+```
+
+These options omit application debug symbols and map compiler paths to a neutral root. Inspect the executable and its embedded assemblies for private paths, confirm that no PDBs ship, and qualify the exact file intended for distribution. The [release record](RELEASE.md#verification-and-rollout) explains why the Windows trial and public rebuild share a version label but have different checksums.
 
 ## macOS
 
@@ -45,4 +51,8 @@ Use separate binary folders and retain the tested prior package and its checksum
 
 ## Local release check
 
-In a clean Git checkout run `python tools/verify_review.py` with Python 3.11+ and Git. This checks the five pinned source and packaging trees, the wrapper and local links. For a Windows verification of the exact Windows `2.5.1-endpoint.1` binary only, place the extracted executable in `.phase1/publish/` in a separate disposable checkout and append `--windows`. The smoke driver needs temporary loopback sockets. No live profile is required. Keep receipts private. A new local build should use the smoke driver directly because its revision metadata may differ. These checks can run on an existing private runner. No hosted job is enabled and no account billing or secret is needed.
+From the root of a clean checkout, run `python tools/verify_review.py` with Python 3.11+ and Git. It checks five pinned Git trees, the Gradle wrapper and local documentation links.
+
+To verify the published Windows executable, place a copy of **DeskBridge.exe** from the [2.5.1 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Windows-x64.zip) in `.phase1/publish/` in a disposable checkout and run `python tools/verify_review.py --windows`. The verifier checks the [public executable hash](RELEASE.md#download-verification) before running the two smoke fixtures. They use temporary loopback sockets and disposable data. Keep receipts private.
+
+For a local rebuild, run `python tests/windows_smoke.py` directly. Its executable hash may differ from the published one. These checks run locally, with no hosted job or account credentials required.

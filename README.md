@@ -1,32 +1,31 @@
 # DeskBridge — Windows · macOS · Android
 
-Use one keyboard and mouse across a Windows PC, a second Windows computer and a Mac. Move through a shared screen edge to change computers. Copy text or images, paste a collection of screenshots, or exchange files over your trusted local network. A paired Android phone can control the desk.
+Move the pointer across a screen edge to control a second Windows PC or a Mac with the same keyboard and mouse. Share text, images and files over a trusted local network. A paired Android phone can also control the desk.
 
-DeskBridge began as a way to work across two computers without switching input devices. The owner set requirements, tested builds on real devices, rejected regressions and made release decisions. AI coding agents carried out much of the implementation, investigation, testing and documentation. See the [development timeline](docs/HISTORY.md) and [QA case study](docs/CASE-STUDY.md).
+**[Quick start](docs/SETUP.md)** · [Daily use](docs/USAGE.md) · [QA case study](docs/CASE-STUDY.md) · [Development history](docs/HISTORY.md)
+
+DeskBridge is a free, open-source personal project. The owner defined the requirements, tested builds on physical devices and decided when to release or roll back. AI coding agents assisted with implementation, testing, investigation and documentation.
 
 ## Free downloads
 
 | Your device | What to get | What it does |
 |---|---|---|
-| Windows 11 x64 | [**Windows 2.5.1 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Windows-x64.zip) · [Setup and upgrades](docs/SETUP.md) | Build `2.5.1-endpoint.1`. One unsigned, self-contained executable for Host and Client. Use the same build on both PCs. |
+| Windows 11 x64 | [**Windows 2.5.1 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Windows-x64.zip) · [Setup and upgrades](docs/SETUP.md) | Build `2.5.1-endpoint.1`. One unsigned, self-contained executable for Host and Client. |
 | Apple Silicon Mac, macOS 14+ | [**Mac 2.5.0 DMG**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-Mac-2.5.0-238-arm64.dmg) · [Installation and permissions](docs/MAC.md) | Menu-bar Client, build 238. Ad-hoc signed, without Developer ID or Apple notarization. Gatekeeper may block first launch. |
 | Android 12+ | [Android 24003 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Android-24003.zip) · [Install and pair](docs/ANDROID.md) | Signed 2.4.0-mobilefiles.2 APK. Foreground controller and file access. No desktop tile. |
 
-[2.5.1 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.1) · [SHA-256 checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/SHA256SUMS-2.5.1.txt) · [Windows 2.5.0 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip) · [Changelog and evidence](docs/RELEASE.md) · [Windows RC16 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16) · [Mac 236 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Mac-2.3.0-236-arm64.zip)
+[Windows 2.5.1 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.1) · [SHA-256 checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/SHA256SUMS-2.5.1.txt) · [Changelog](docs/RELEASE.md) · [Upgrade and rollback](docs/SETUP.md#safe-switch-and-rollback)
 
-**What's new in Windows 2.5.1**
+Verify the download before opening it. Use the same Windows ZIP on both PCs. The [Windows 2.5.0 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip) remains available for rollback. Native iOS and browser control are on hold.
 
-- Turn on **Floating Capture & Paste** from the Windows tray for **Capture**, **Paste**, **Page Up** and **Page Down** on each local display. The toolbar can appear in screen viewers and captures. Paste and page actions stop if the intended window cannot be verified.
-- The Windows TCP port field no longer changes on mouse-wheel scroll. Host and Client retain separate connection preferences; changing a saved destination or port requires confirmation.
-- Mac build 238 and Android 24003 remain unchanged. [Windows 2.5.0 remains available](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip) if the 2.5.1 assets have not been published or you need to roll back.
+## What's new in Windows 2.5.1
 
-**Also available from Windows 2.5.0**
+![Floating Windows toolbar with Capture, Paste, Page Up and Page Down](docs/images/floating-toolbar.png)
 
-- Collect up to **20 screenshots** across Windows and Mac desktops. The default remains **15**. Update every participating desktop before raising the limit.
-- Right-click a display in the Host layout to scale its representation from **25% to 400%** and align it horizontally or vertically. Physical resolution stays unchanged.
-- The Windows settings window avoids repeated idle repainting and unnecessary layout work during resize. This protects input responsiveness when the UI is busy.
+- **Use the mouse when shortcuts get intercepted.** Right-click the DeskBridge tray icon and select **Floating Capture & Paste**. Each local display gets a [draggable toolbar](docs/USAGE.md#floating-windows-toolbar). Paste and page commands check the target before acting. The bar can appear in screen viewers and screenshots.
+- **Keep connection settings stable.** Scrolling over the port or mode field no longer changes it. Host and Client remember their own connection preferences. DeskBridge asks before saving a different destination or port.
 
-[See the controls](docs/USAGE.md). Verify the download before opening it and respect device policy. For lost Mac control after updating, see [refresh Mac permissions](docs/MAC.md#restore-control-and-screenshots-after-upgrading-to-238). Native iOS and the browser controller (PWA) are on hold and excluded from this release.
+The current desktops support ordered batches of up to **20 screenshots** (15 by default). On the Host you can also [resize and align display tiles](docs/USAGE.md#resize-or-align-a-display) from 25% to 400% without changing display resolution. Mac build 238 and Android 24003 are unchanged. See [Mac permission recovery](docs/MAC.md#restore-control-and-screenshots-after-upgrading-to-238) if control stops after a Mac upgrade.
 
 ## Connect your first two devices
 
@@ -43,10 +42,16 @@ Use only devices you have permission to control, on a trusted local network. Des
 
 ## Daily controls
 
-- Enable clipboard sharing on participating Windows machines. Ordinary **Ctrl+V** pastes the clipboard. The default Host shortcuts **Ctrl+Alt+Shift+F9** and **F10** with the same modifiers capture and paste screenshots. Keep focus steady and check the result before clearing.
+- Enable clipboard sharing on participating Windows machines. Ordinary **Ctrl+V** pastes the clipboard. The default Host shortcuts **Ctrl+Alt+Shift+F9** and **Ctrl+Alt+Shift+F10** capture and paste screenshots. Keep focus steady and check the result before clearing.
 - Open **Shared Files…** on the Host and grant a paired device access separately. Start with **Allow Once**. Only share material you want authorized peers to access. Pool deletions affect everyone. Check **Exit cleanup** and keep your own backups.
 - Find DeskBridge near the Windows clock, including hidden tray icons. Right-click for **Disconnect** or **Exit**. Minimize for background operation. Finish transfers and check file retention before quitting. See [tray and recovery](docs/TRAY.md).
 - If control sticks, release physical keys and buttons and press **Ctrl+Alt+F12** on the Host by default. Sharing may stop and require a fresh connection.
+
+## Engineering and QA
+
+A Client could show **Connected** while the user could no longer type or scroll. The [QA case study](docs/CASE-STUDY.md) follows how physical testing exposed that gap, how the team separated heartbeat traffic from input delivery, and why a passing simulation could still lead to a rollback.
+
+For the latest release, compare the [owner’s observations](docs/HISTORY.md#december-31-2026--windows-251) with the [checks on the public executable](docs/RELEASE.md#verification-and-rollout). The two builds share a version label and have different checksums.
 
 ## Learn more
 
