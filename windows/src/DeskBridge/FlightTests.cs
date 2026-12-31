@@ -10,6 +10,8 @@ namespace DeskBridge;
 
 internal static class FlightTests
 {
+    internal const int CompleteWheelAfterLease=2;
+
     internal static int Run(string report)
     {
         string root=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(report))!,"recorder-"+Guid.NewGuid().ToString("N"));
@@ -111,28 +113,54 @@ internal static class FlightTests
             Require(DiagnosticBundle.Status(dir).Contains("InputExpired"),"Restarted diagnostics cannot find incident");
             return new{ArchiveFiles=archive.Length,ExportFiles=z.Entries.Count};
         });
-        Check("Real synthetic-mode broker generations share the recorder run on reconnect",()=>{
+        Check("Reconnecting brokers record completed and interrupted wheel turns distinctly",()=>{
             var dir=Store("reconnect");var log=FlightRecorder.Start(dir,FlightRole.Host)!;
-            var identities=new List<long>();
-            for(int i=0;i<2;i++){
-                var run=new RecoverySession(true);var limit=Environment.TickCount64+5000;
-                try{
-                    while(!run.Operational && Environment.TickCount64<limit){run.Pulse();Thread.Sleep(8);}
-                    Require(run.Operational,"Broker initialization failed");
-                    run.Channel[RecoveryField.Route]=2;run.Channel[RecoveryField.Features]=PhysicalInputOwner.Enabled;
-                    run.Channel[RecoveryField.TestBrokerMode]=2;
-                    Require(run.Channel.Write(new(BrokerEvent.Wheel,0,120,0,0,2,Environment.TickCount64),true),"Submission failed");
-                    while(run.Channel.Stop==RecoveryStop.None && Environment.TickCount64<limit){run.Pulse();Thread.Sleep(8);}
-                    Require(run.Channel.Stop==RecoveryStop.BrokerExpired,"Slow kernel-event wait should retire broker");
-                    identities.Add(run.Channel[RecoveryField.BrokerPid]);
-                }finally{run.Revoke(RecoveryStop.Manual);run.Shutdown.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();run.ScheduleDispose();}
+            var identities=new List<(long Pid,long Created)>();
+            try{
+                foreach(bool returns in new[]{true,true,false}){
+                    var run=new RecoverySession(true);
+                    var c=run.Channel;
+                    void Wait(Func<bool> condition,string failure){
+                        long limit=Environment.TickCount64+5000;
+                        while(!condition() && Environment.TickCount64<limit){run.Pulse();Thread.Sleep(2);}
+                        Require(condition(),failure);
+                    }
+                    try{
+                        Wait(()=>run.Operational,"Broker initialization failed");
+                        c[RecoveryField.Route]=2;c[RecoveryField.Features]=PhysicalInputOwner.Enabled;
+                        c[RecoveryField.TestTraffic]=returns?CompleteWheelAfterLease:0;
+                        c[RecoveryField.TestBrokerMode]=WheelRetirementTests.PendingMode;
+                        Require(c.Write(new(BrokerEvent.Wheel,0,120,0,0,2,Environment.TickCount64),true),"Submission failed");
+                        Wait(()=>c[RecoveryField.TestTrafficDone]==1,"Wheel did not enter its controlled wait");
+                        Wait(()=>c.Stop!=RecoveryStop.None,"Controlled wheel wait did not expire the broker lease");
+                        Require(c.Stop==RecoveryStop.BrokerExpired,"Wrong broker retirement cause");
+                        Wait(()=>run.Shutdown.IsCompleted,"Exact broker did not retire");
+                        Require(c[RecoveryField.SignaledAt]>0 && c[RecoveryField.BrokerExited]==1,"Exact broker exit not verified");
+                        Require(c[RecoveryField.BrokerExitCode]==(returns?0:PhysicalInputOwner.WheelRetirementExit),"Wrong broker exit for wheel outcome");
+                        var identity=(c[RecoveryField.BrokerPid],c[RecoveryField.BrokerCreated]);
+                        Require(identity.Item1>0 && identity.Item2>0 && !identities.Contains(identity),"Broker identity not distinct");
+                        identities.Add(identity);
+                    }finally{run.Revoke(RecoveryStop.Manual);run.Shutdown.WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();run.ScheduleDispose();}
+                }
+            }finally{Finish(log);}
+            var journal=File.ReadLines(Path.Combine(log.Folder,"host.jsonl")).Select(l=>JsonSerializer.Deserialize<JsonElement>(l)).ToArray();
+            string? Name(JsonElement row)=>row.GetProperty("Name").GetString();
+            long Value(JsonElement row,string key)=>row.GetProperty(key).GetInt64();
+            bool Matches(JsonElement row,(long Pid,long Created) identity)=>row.GetProperty("Run").GetGuid()==log.RunId &&
+                Value(row,"A")==identity.Pid && Value(row,"B")==identity.Created;
+            var samples=journal.Where(j=>Name(j)=="NativeWrapper").ToArray();
+            var endings=journal.Where(j=>Name(j)=="TrialServiceEnd").ToArray();
+            var incomplete=journal.Where(j=>Name(j)=="TurnIncomplete").ToArray();
+            Require(samples.Length==2 && endings.Length==2,"Two complete native samples and service endings required");
+            for(int i=0;i<samples.Length;i++){
+                var sample=samples[i];var ending=endings[i];
+                Require(Matches(sample,identities[i]) && Value(sample,"C")>=RecoveryChannel.LeaseMs*1000 &&
+                    Matches(ending,identities[i]) && Value(sample,"Group")==Value(ending,"Group"),"Recurring exact-broker evidence missing");
             }
-            Finish(log);
-            var samples=File.ReadLines(Path.Combine(log.Folder,"host.jsonl")).Select(l=>JsonSerializer.Deserialize<JsonElement>(l))
-                 .Where(j=>j.GetProperty("Name").GetString()=="NativeWrapper").ToArray();
-            Require(samples.Length==2 && samples.All(j=>j.GetProperty("C").GetInt64()>=650000 && j.GetProperty("Run").GetGuid()==log.RunId) &&
-                    samples.Select(j=>j.GetProperty("A").GetInt64()).SequenceEqual(identities),"Recurring exact-broker evidence missing");
-            return new{BrokerGenerations=samples.Length,DurationsUs=samples.Select(j=>j.GetProperty("C").GetInt64()).ToArray()};
+            Require(incomplete.Length==1 && Matches(incomplete[0],identities[2]) && Value(incomplete[0],"C")>0,
+                "Interrupted wheel must record its open turn, not a completed sample");
+            return new{CompletedGenerations=samples.Length,InterruptedGenerations=incomplete.Length,
+                DurationsUs=samples.Select(j=>Value(j,"C")).ToArray()};
         });
         Check("Buffered Client still rejects an authenticated peer whose heartbeat goes silent",
             ()=>ClientTransportBoundary(false).GetAwaiter().GetResult());
