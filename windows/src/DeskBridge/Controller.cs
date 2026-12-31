@@ -87,6 +87,9 @@ internal sealed partial class Controller : IDisposable
         Disconnect();
         paused=false;peerSuspended=false;suspended=!services.Interactive();
         string mode=settings.Mode,host=settings.Host;int port=settings.Port;
+        if(!settings.ValidPort(port)||!Settings.ValidAddress(host))
+            throw new InvalidOperationException("Check the saved Host address and TCP port before connecting.");
+        settings.NoteEndpoint(3);
         string code=settings.PairingCode;_=Pairing.Parse(code);
         running=new();var owner=running;
         var permit=services.Lifecycle?.PermitSharing();
@@ -150,7 +153,7 @@ internal sealed partial class Controller : IDisposable
             if(permit?.Invoke()==false)throw new OperationCanceledException("Sharing stopped by supervisor.");
             lock(receiver){
                 if(injector.PendingRelease)throw new InvalidOperationException("Waiting for Windows input cleanup");
-                peer=p;session.Reset();receiptCapable=false;receipts.EndRoute();
+                peer=p;session.Reset();toolbarCapable=false;receiptCapable=false;receipts.EndRoute();
             }
             shortcutCommands.Reset();peerSuspended=false;clipboardGate.Reset();imageReceiver.Reset();clipboardRevision=0;peerImages=false;peerActions=false;peerIdentify=false;
             RecordClientInput(ClientInputTransition.Attached);
@@ -363,6 +366,11 @@ internal sealed partial class Controller : IDisposable
                 if(packet.Kind=="enter"&&receiptCapable)receipts.Enter(packet.Route);
                 if(packet.Kind=="release")receipts.EndRoute();
                 if(transition&&!packet.Down)receipt=receipts.AfterRelease(packet,injector);
+                if(packet.Kind is "key" or "button" or "enter" or "release")
+                {
+                    toolbarRelease=packet is {Kind:"button",Code:1,Down:false,ToolbarVersion:1}?receipt:null;
+                    toolbarReleasedAt=at;
+                }
                 if(packet.Kind=="enter")RecordClientInput(ClientInputTransition.Entered);
                 else if(packet.Kind=="release")RecordClientInput(ClientInputTransition.Released);
             }catch(InvalidOperationException e){
@@ -409,6 +417,7 @@ internal sealed partial class Controller : IDisposable
             case "hello":
                 if(services.ClientSlot==DeviceSlots.Mac){if(p.Code!=10||!Guid.TryParse(p.Session,out _))throw new InvalidDataException("Mac session-aware Host required");peer!.SessionToken=p.Session;Send(new(){Kind="hello",CollectionCapacity=ScreenshotCollection.MaxCount,FilesVersion=1,Displays=locals,Code=10,Text="DB2:Mac",Id=services.ClientProfile});}
                 peerIdentify=p.IdentifyVersion==LayoutView.IdentifyVersion;
+                toolbarCapable=services.ClientSlot==DeviceSlots.Surface&&p.ToolbarVersion==1;
                 lock(receiver){
                     receiptCapable=settings.Mode=="Client"&&services.ClientSlot==DeviceSlots.Surface&&
                         p.InputReceiptVersion==InputReceipts.Version;
@@ -433,13 +442,26 @@ internal sealed partial class Controller : IDisposable
             case "identify":ReceiveIdentification(p);break;
             case "action":
                 if(settings.Mode=="Client" && shortcutCommands.Accept(p,services.NativeInput?injector.Active:session.Active,!paused&&!suspended&&!peerSuspended))
+                {
+                    if(p.ToolbarClick!=null&&p.Code==(int)ShortcutAction.CaptureScreen){
+                        if(CaptureDisplay(p) is {} selected)ExecuteShortcut(ShortcutAction.CaptureScreen,selected);
+                        break;
+                    }
+                    if(p.ToolbarClick is {} click){
+                        try {
+                            if(p.Code!=(int)ShortcutAction.Paste||shortcutQueue.Capturing)return;
+                            TakeToolbarPaste(click);
+                        }catch(InvalidOperationException){view.CollectionNotification("Paste refused. Check the active window and route.");return;}
+                    }
                     ExecuteShortcut((ShortcutAction)p.Code,injector.Display);
+                }
                 break;
         }
     }
     private void CleanupPeer(){DropFiles();CleanupPeerInternal();}
     private void CleanupPeerInternal()
     {
+        toolbarCapable=false;toolbarPaste=null;toolbarBatch=null;toolbarCaptures.Clear();
         peerIdentify=false;view.DismissIdentification();
         if(settings.Mode=="Client")view.Arrangement.PresentHostLayout(null,false);
         ResetClipboardFlow();

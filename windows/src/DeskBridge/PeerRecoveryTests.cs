@@ -10,6 +10,14 @@ internal static partial class ClipboardPipelineTests
         var hub=host.Controller.HostForTest;
         var first=hub.RecoveryForTest!;
         var wire=hub.Surface.Connection!;
+        var endpoint=(client.Config.Host,client.Config.Port,client.Config.PairingCode);
+        var listener=(host.Config.Port,host.Config.PairingCode);
+        bool checkProfile=mode is "recover-missing" or "recover-released";
+        if(checkProfile){
+            client.Config.TestFolder=Path.Combine(root,"endpoint");
+            host.Config.TestFolder=Path.Combine(root,"listener");
+            client.Config.Save();host.Config.Save();
+        }
         var channel=first.Channel;
         var pid=channel[RecoveryField.BrokerPid];
         if(mode is "recover-ui" or "recover-wire" or "recover-released")Pump(hub.RouteFixtureGrant(hub.Surface));
@@ -18,6 +26,15 @@ internal static partial class ClipboardPipelineTests
         Expect(client.InputLedger.Active&&pid>0,"Initial route not active");
         long started=Environment.TickCount64;
         void Report(string outcome){
+            if(checkProfile){
+                var saved=Settings.LoadFrom(client.Config.TestFolder!);
+                var local=Settings.LoadFrom(host.Config.TestFolder!);
+                Expect((saved.Host,saved.Port,saved.PairingCode)==endpoint&&
+                    (client.Config.Host,client.Config.Port,client.Config.PairingCode)==endpoint&&
+                    (host.Config.Port,host.Config.PairingCode)==listener&&(local.Port,local.PairingCode)==listener,
+                    "Connection changed across recovery");
+            }
+
             File.WriteAllText(Path.Combine(root,"recovery.json"),JsonSerializer.Serialize(new{
                 mode,outcome,priorPid=pid,priorWire=wire.DiagnosticId,priorStopped=first.Shutdown.IsCompletedSuccessfully,
                 nextWire=hub.Surface.Connection?.DiagnosticId,refreshed=hub.Surface.FilesEpoch>epoch,

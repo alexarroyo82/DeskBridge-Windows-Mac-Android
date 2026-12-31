@@ -45,6 +45,9 @@ internal static partial class ClipboardPipelineTests
         internal readonly InputInjector InputLedger;
         internal readonly Settings Config;
         internal int Scene;
+        internal string? FocusDisplay;
+        internal readonly List<int> Pages=[];
+        internal readonly System.Collections.Concurrent.ConcurrentQueue<Box> CapturedBounds=new();
         internal ClipboardPicture? FixtureCapture {get;set;}
         internal int DisplayWidth=800;
         internal BatchFocus FixtureFocus=new(101,102,1);
@@ -90,11 +93,12 @@ internal static partial class ClipboardPipelineTests
                 CommunicationTrace=communicationTrace,
                 Read=_=>Read(),Write=(owner,content)=> {OnOwnerThread();WriteAttempts++;if(LockWrites)throw new ExternalException("Controlled clipboard lock");if(native)WindowsClipboard.Write(owner,content);else {Cell.Content=content;Cell.Owner=View;Cell.Sequence++;}Changed();},
                 ClearScreenshot=(owner,id,seq)=> {if(LockWrites)throw new ExternalException("Controlled clipboard lock");if(native)return WindowsClipboard.ClearScreenshot(owner,id,seq);if(Cell.Owner!=View||Cell.Sequence!=seq||Cell.Content.ScreenshotId!=id)return false;Cell.Content=new();Cell.Sequence++;Changed();return true;},
+                OnDisplay=(_,display)=>FocusDisplay==display.Id,Page=k=>Pages.Add(k),
                 Focus=()=>FixtureFocus,Keys=action=> {
                     OnOwnerThread();
                     if(action!=ShortcutAction.Paste)return;if(FailNextPaste){FailNextPaste=false;throw new InvalidOperationException("Controlled paste failure");}
                     var snapshot=Read();Pastes.Add(new(snapshot.Text,snapshot.Image is {} raw?ClipboardImageCodec.FromCapture(raw):null));
-                },Capture=_=> {if(!CaptureGate.Wait(8000))throw new TimeoutException("Controlled capture gate");return FixtureCapture??Picture(++Scene);}
+                },Capture=bounds=> {CapturedBounds.Enqueue(bounds);if(!CaptureGate.Wait(8000))throw new TimeoutException("Controlled capture gate");return FixtureCapture??Picture(++Scene);}
             };
             services.Batch=new BatchServices {Clipboard=owner=>native?new BatchClipboard(owner):new Publication(Cell,Changed,View,()=>{
                 BeforeBatchPublication?.Invoke();return PublicationLocks-->0;

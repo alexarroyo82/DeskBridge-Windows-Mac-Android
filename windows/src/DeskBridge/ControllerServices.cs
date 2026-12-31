@@ -24,6 +24,8 @@ internal sealed class ControllerServices
     internal Action<nint,ClipboardContent> Write {get;init;}=WindowsClipboard.Write;
     internal Func<nint,string,uint,bool> ClearScreenshot {get;init;}=WindowsClipboard.ClearScreenshot;
     internal Func<bool> Interactive {get;init;}=Native.InteractiveDesktop;
+    internal Func<BatchFocus,DisplayInfo,bool> OnDisplay {get;init;}=BatchEnvironment.OnDisplay;
+    internal Action<int> Page {get;init;}=Native.PageKey;
     internal Action<ShortcutAction> Keys {get;init;}=Native.ShortcutKeys;
     internal Func<BatchFocus> Focus {get;init;}=BatchEnvironment.Focus;
     internal Func<Box,ClipboardPicture> Capture {get;init;}=ShortcutActions.Capture;

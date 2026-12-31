@@ -21,6 +21,9 @@ internal static class Program
     private static int Run(string[] args)
     {
         bool fixture=Environment.GetEnvironmentVariable("DESKBRIDGE_FIXTURE_ONLY")=="1";
+        if(args is ["--endpoint-test",var ep]&&fixture&&ClipboardPipelineTests.PrivateEndpointDesktop())return SettingsForm.TestEndpoint(ep);
+        if(args is ["--visibility-test",var outputBar]&&fixture)return ClipboardPipelineTests.RunBarVisibility(outputBar);
+        if(args is ["--toolbar-test",var toolbarOutput]&&fixture)return ClipboardPipelineTests.RunToolbar(toolbarOutput);
         if(args is ["--capture-route-test",var captureRoot,var captureMode] && captureMode is "normal" or "motion" or "press" or "bulk" or "large"
             or "local-0" or "local-6" or "local-12" or "surface-0" or "surface-6" or "surface-12"
             or "surface-20" or "local-20" or "surface-20-control" or "local-20-control"
@@ -157,7 +160,11 @@ internal static class Program
             lifecycle.Attach(view,settings);
             Application.ApplicationExit+=(_,_)=>view.Engine?.Dispose();
             Application.ThreadException+=(_,e)=> {FlightRecorder.Note(FlightId.Exception,e.Exception.HResult,FlightRecorder.GetCurrentThreadId());view.Engine?.Disconnect();MessageBox.Show("Sharing stopped safely: "+e.Exception.Message,"DeskBridge");};
-            if(settings.AutoConnect||lifecycle.RestoreSharing)engine.Connect();
+            if(settings.AutoConnect||lifecycle.RestoreSharing){
+                if(settings.Mode=="Client"&&(!settings.ValidPort(settings.Port)||!Settings.ValidAddress(settings.Host)))
+                    view.ConnectionChanged("Check the saved Host address and TCP port before connecting.",false);
+                else engine.Connect();
+            }
             if(background)Application.Run();else Application.Run(view);
             return 0;
         } catch(Exception e) {MessageBox.Show("DeskBridge could not start: "+e.Message+"\nSaved configuration was preserved.","DeskBridge",MessageBoxButtons.OK,MessageBoxIcon.Error);return 1;}

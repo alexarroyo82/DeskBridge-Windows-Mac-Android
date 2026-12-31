@@ -57,6 +57,39 @@ internal static class BatchEnvironment
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint hwnd,out uint pid);
     [DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(uint thread,ref GUIINFO info);
+    [DllImport("user32.dll")] private static extern nint GetShellWindow();
+    [DllImport("user32.dll")] private static extern bool IsChild(nint parent,nint child);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd,out RECT bounds);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
+    internal static bool OnDisplay(BatchFocus target,DeskBridge.Core.DisplayInfo d)
+    {
+        // Allow invisible resize borders of maximized windows, reject spanning destinations.
+        bool Fits(nint hwnd){
+            if(!IsWindowVisible(hwnd)||IsIconic(hwnd)||!GetWindowRect(hwnd,out var r))return false;
+            return FitsDisplay(Rectangle.FromLTRB(r.L,r.T,r.R,r.B),d);
+        }
+        return Fits(target.Window)&&(target.Focus==target.Window||Fits(target.Focus));
+    }
+    internal static bool FitsDisplay(Rectangle r,DeskBridge.Core.DisplayInfo d)
+    {
+        var b=d.Bounds;int border=(int)Math.Ceiling(12*d.DpiX/96);
+        return r.Width>0&&r.Height>0&&b.Contains(new(r.Left+r.Width/2,r.Top+r.Height/2))&&
+            r.Left>=b.X-border&&r.Top>=b.Y-border&&r.Right<=b.Right+border&&r.Bottom<=b.Bottom+border;
+    }
+    internal static BatchFocus ToolbarFocus()
+    {
+        var target=Focus();
+        var thread=GetWindowThreadProcessId(target.Window,out uint pid);
+        var state=new GUIINFO {Size=Marshal.SizeOf<GUIINFO>()};
+        // Reject menus, system move/resize loops, shell desktop and ambiguous focus.
+        if(thread==0||pid!=target.Process||target.Window==GetShellWindow()||
+           !GetGUIThreadInfo(thread,ref state)||state.Active!=target.Window||state.Focus!=target.Focus||
+           state.MenuOwner!=0||state.MoveSize!=0||(state.Flags&0x1e)!=0||
+           (state.Focus!=target.Window&&!IsChild(target.Window,state.Focus))||GetForegroundWindow()!=target.Window)
+            throw new InvalidOperationException("Focus the destination before using Paste.");
+        return target;
+    }
     internal static BatchFocus Focus()
     {
         nint window=GetForegroundWindow();uint thread=GetWindowThreadProcessId(window,out uint pid);var info=new GUIINFO {Size=Marshal.SizeOf<GUIINFO>()};

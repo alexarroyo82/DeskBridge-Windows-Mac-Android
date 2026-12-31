@@ -22,7 +22,19 @@ internal sealed class Settings
     public FileApprovals RememberedFiles {get;set;}=new();
     public string Mode {get;set;}="Host";
     public string Host {get;set;}="";
-    public int Port {get;set;}=24871;
+    internal const int DefaultPort=24871;
+    public int Port {get;set;}=DefaultPort;
+    // Port and PairingCode remain the active role's legacy-compatible fields.
+    // Host always names the outbound destination. It is never the listener address.
+    public sealed record RoleConnection(string Mode,int Port,string Pairing,bool Automatic);
+    public RoleConnection? OtherConnection {get;set;}
+    internal RoleConnection ForRole(string mode)=>mode==Mode?new(Mode,Port,PairingCode,AutoConnect):
+        OtherConnection is {} saved&&saved.Mode==mode?saved:new(mode,DefaultPort,"",false);
+    internal bool ValidPort(int value)=>value is >=1024 and <=65535&&value!=MacPort&&value!=MobilePort;
+    internal static bool ValidAddress(string value)=>!string.IsNullOrWhiteSpace(value)&&
+        Uri.CheckHostName(value) is UriHostNameType.IPv4 or UriHostNameType.Dns;
+    internal void NoteEndpoint(int reason,int previous=0,bool addressChanged=false)=>
+        FlightRecorder.Note(FlightId.Endpoint,reason,Mode=="Host"?1:2,previous,Port|(addressChanged?65536:0));
     public string PairingCode {get=>surfaceCode;set=>SetPairing(FileDevice.Surface,ref surfaceCode,value);}
     public string Certificate {get;set;}="";
     public string MacPairingCode {get=>macCode;set=>SetPairing(FileDevice.Mac,ref macCode,value);}
@@ -38,6 +50,9 @@ internal sealed class Settings
     public bool Clipboard {get;set;}=true;
     public bool Diagnostics {get;set;}
     public bool AutoConnect {get;set;}
+    public bool ShowCaptureBar {get;set;}
+    public Point? CaptureBarPosition {get;set;}
+    public Dictionary<string,Point> BarOffsets {get;set;}=[];
     public ThemePreference Appearance {get;set;}=ThemePreference.System;
     public int EmergencyKey {get;set;}=(int)Keys.F12;
     public bool MouseShortcuts {get;set;}=true;
@@ -62,10 +77,19 @@ internal sealed class Settings
     public DisplayInfo? LastRemote {get;set;}
     public string TopologySignature {get;set;}="";
     internal static string Folder=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskBridge22");
+    internal string? TestFolder {get;set;}
+    private static Settings ReadImport(Settings destination,string path)
+    {
+        var old=Parse(Protection.Unprotect(File.ReadAllBytes(path)),stored:true);
+        if(!old.ValidPort(old.Port)||old.Port==destination.MobilePort||old.MacPort==destination.MobilePort||
+            (old.Mode=="Client"&&!ValidAddress(old.Host)))
+            throw new InvalidDataException("The imported connection is incomplete or conflicts with a local port.");
+        return old;
+    }
     internal static void Import20(Settings destination)
     {
         string file=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskBridge2","settings.dpapi");
-        var old=Parse(Protection.Unprotect(File.ReadAllBytes(file)));
+        var old=ReadImport(destination,file);
         // Deserialization copies every legacy setting. Never write the 2.0 store.
         foreach(var property in typeof(Settings).GetProperties().Where(p=>p.CanWrite&&!p.Name.StartsWith("Mobile",StringComparison.Ordinal)))property.SetValue(destination,property.GetValue(old));
         destination.RememberedFiles=new();destination.AutoConnect=false;destination.Save();
@@ -73,7 +97,8 @@ internal sealed class Settings
     internal static void ImportLegacy(Settings destination)
     {
         string path=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"DeskBridge","settings.dpapi");
-        var old=Parse(Protection.Unprotect(File.ReadAllBytes(path)));
+        var old=ReadImport(destination,path);
+        destination.OtherConnection=old.OtherConnection;
         destination.RememberedFiles=new();destination.Mode=old.Mode;destination.Host=old.Host;destination.Port=old.Port;destination.PairingCode=old.PairingCode;destination.Certificate=old.Certificate;
         destination.Clipboard=old.Clipboard;destination.EmergencyKey=old.EmergencyKey;destination.MouseShortcuts=old.MouseShortcuts;destination.SoftwareMouseShortcuts=old.SoftwareMouseShortcuts;destination.MiddleButtonPaste=old.MiddleButtonPaste;
         destination.CaptureShortcutKey=old.CaptureShortcutKey;destination.PasteShortcutKey=old.PasteShortcutKey;destination.DisplaySizes=new(old.DisplaySizes);destination.Placements=old.Placements;destination.RemoteMap=old.RemoteMap;destination.LastRemote=old.LastRemote;destination.TopologySignature=old.TopologySignature;
@@ -82,10 +107,16 @@ internal sealed class Settings
     internal static Settings Load()=>LoadFrom(Folder);
     internal static Settings LoadFrom(string folder)
     {
-        string path=Path.Combine(folder,"settings.dpapi");if(!File.Exists(path)) return new();
-        return Parse(Protection.Unprotect(File.ReadAllBytes(path)));
+        string path=Path.Combine(folder,"settings.dpapi");
+        byte[] data;
+        try{data=File.ReadAllBytes(path);}
+        catch(FileNotFoundException){return new();}
+        catch(DirectoryNotFoundException){return new();}
+        var s=Parse(Protection.Unprotect(data),stored:true);
+        s.NoteEndpoint(1);
+        return s;
     }
-    internal static Settings Parse(byte[] json)
+    internal static Settings Parse(byte[] json,bool stored=false)
     {
         var s=JsonSerializer.Deserialize<Settings>(json) ?? throw new InvalidDataException("Empty settings");
         using var document=JsonDocument.Parse(json);
@@ -94,8 +125,19 @@ internal sealed class Settings
             s.CaptureShortcutKey=Enumerable.Range(112,24).First(k=>k!=s.EmergencyKey&&k!=s.PasteShortcutKey);
         if(!document.RootElement.TryGetProperty(nameof(PasteShortcutKey),out _) && s.PasteShortcutKey==s.EmergencyKey)
             s.PasteShortcutKey=Enumerable.Range(112,24).First(k=>k!=s.EmergencyKey&&k!=s.CaptureShortcutKey);
+        s.BarOffsets??=[];
+        if(s.OtherConnection is {} other&&(other.Mode is not ("Client" or "Host")||other.Mode==s.Mode||
+            !s.ValidPort(other.Port)||other.Pairing==null))throw new InvalidDataException("Invalid saved connection for the other role.");
+        if(!s.ValidPort(s.Port))throw new InvalidDataException("Invalid TCP port in saved settings. Check the connection configuration.");
         if(s.DisplaySizes is null||s.DisplaySizes.Count>128||s.DisplaySizes.Values.Any(v=>v is not (>=0.25 and <=4)))throw new InvalidDataException("Invalid virtual display scale.");
         if(s.Mode is not ("Host" or "Client") || s.Port is <1024 or >65535 || s.MacPort is <1024 or >65535 || s.MacPort==s.Port || s.EmergencyKey is <112 or >135 || s.RemoteMap is {Valid:false} || s.MacMap is {Valid:false} || s.Placements.Any(p=>!p.Map.Valid)) throw new InvalidDataException("Invalid saved settings");
+        // Defaults are for a new profile only. A legacy Client missing a port
+        // must display an empty field and require an explicit choice.
+        if(stored&&s.Mode=="Host"&&!document.RootElement.TryGetProperty(nameof(Port),out _))
+            throw new InvalidDataException("Saved Host profile has no TCP port.");
+        if(s.Mode=="Client"&&!document.RootElement.TryGetProperty(nameof(Port),out _)){
+            s.Port=0;s.AutoConnect=false;
+        }
         ValidateShortcuts(s);
         if(s.MobilePort is <1024 or >65535||s.MobilePort==s.Port||s.MobilePort==s.MacPort||s.MobileIdentity.Length>0&&!Guid.TryParse(s.MobileIdentity,out _))throw new InvalidDataException("Invalid mobile settings");
         if(s.CollectionLimit is <MinimumImages or >DeskBridge.Core.ScreenshotCollection.MaxCount||s.CollectionBudgetMiB is <64 or >1024||s.BatchPasteDelayMs is <500 or >10000)throw new InvalidDataException("Invalid collection limits.");
@@ -118,10 +160,11 @@ internal sealed class Settings
         if(id.Length!=64)return false;
         try{return Pairing.CredentialId(PairingFor(d))==id;}catch(FormatException){return false;}
     }
-    internal void Save()=>SaveTo(Folder);
+    internal void Save()=>SaveTo(TestFolder??Folder);
     internal void SaveTo(string folder)
     {
         using var operation=FlightRecorder.Measure(Op.Settings);
+        if(!ValidPort(Port))throw new InvalidOperationException("Enter and save a valid TCP port first.");
         PruneFileApprovals();Directory.CreateDirectory(folder);
         string file=Path.Combine(folder,"settings.dpapi"),tmp=file+".tmp";
         File.WriteAllBytes(tmp,Protection.Protect(JsonSerializer.SerializeToUtf8Bytes(this)));

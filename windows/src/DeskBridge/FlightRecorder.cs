@@ -25,7 +25,7 @@ internal enum FlightId
     NativeSendSpan,NativeHookSpan,NativeNextSpan, TrialState, TrialOwner, TrialTurn, TrialServiceEnd, TrialEntry, SlowOutput, BrokerHealth, WorkerExit, LocalLatency, SampleQueue, SampleWait, MobileNavigation, HealthSample,
     FileSession,FileTraffic,FileGrant,PeerSuspend,PhysicalExpiry,WindowAction,
     PhysicalDiscard,PhysicalExpiryContext,ClientInputState,ClientDispatchDelay,ClientWireClosed,
-    DesktopWireClosed,SharingRecovery
+    DesktopWireClosed,SharingRecovery,Endpoint,UiExpiryContext
 }
 internal enum Op { Ui=1, Maintenance, InputPump, Status, RecenterTagged, RecenterCursor, ClipboardRead,
     ClipboardWrite, Journal, Batch, TransportClose, Hook, ClipboardOpen, ClipboardClear, Display, Settings, Capture, UiQueue,
@@ -112,6 +112,21 @@ internal sealed class FlightRecorder : IDisposable
         if(!queue.Writer.TryWrite(new(DateTime.UtcNow,Stopwatch.GetTimestamp(),id,a,b,c,d,group)))Interlocked.Increment(ref drops);
     }
     [DllImport("kernel32.dll")] internal static extern int GetCurrentThreadId();
+    // Sample existing spans only after a real UI expiry. Zero means no
+    // instrumented span was still active at observation, not an idle UI.
+    internal void UiExpiry(int uiTid,long decision,long pulse)
+    {
+        long latest=0,elapsed=-1;
+        int kind=0;
+        foreach(var slot in pending){
+            long id=Volatile.Read(ref slot.Token);
+            if(id<=latest||slot.Tid!=uiTid)continue;
+            long start=slot.Start;int op=slot.Kind;
+            if(Volatile.Read(ref slot.Token)!=id)continue;
+            latest=id;kind=op;elapsed=(long)Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        }
+        Emit(FlightId.UiExpiryContext,decision,pulse,kind,elapsed);
+    }
     internal static Span Measure(Op op)=>Current?.Begin(op)??default;
     internal Span Begin(Op op){
         var counter=stats[(int)op];long start=Stopwatch.GetTimestamp();

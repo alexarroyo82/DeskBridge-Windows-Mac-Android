@@ -28,6 +28,8 @@ public sealed record Packet
     public List<DisplayInfo>? Displays { get; init; }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int LayoutVersion {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int IdentifyVersion {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int ToolbarVersion {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public string? ToolbarClick {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public int InputReceiptVersion {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)] public LayoutDisplay[]? LayoutDisplays {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public long Revision {get;init;}
@@ -66,7 +68,13 @@ public static class Framing
     {
         if(p.Session is not null&&!Guid.TryParse(p.Session,out _))throw new InvalidDataException("Invalid session lease");
         if (!double.IsFinite(p.X) || !double.IsFinite(p.Y)) throw new InvalidDataException("Nonfinite coordinates");
+        if(p.ToolbarClick!=null&&(p.Kind is not ("batch-prepare" or "action" or "collection-capture")||!Guid.TryParseExact(p.ToolbarClick,"N",out _)))
+            throw new InvalidDataException("Invalid toolbar binding");
         switch(p.Kind) {
+            case "toolbar":
+                if(p.Code is not (1 or 2)||p.Route<=0||!Guid.TryParseExact(p.Id,"N",out _))
+                    throw new InvalidDataException("Invalid toolbar request");
+                break;
             case "collection-image-start":case "collection-image-chunk":case "collection-image-end":Validate(CollectionWire.BaseImage(p));break;
             case "collection-state":
                 if(p.Text is null||p.Text.Length>100000)throw new InvalidDataException("Invalid collection snapshot");ScreenshotCollection.Validate(JsonSerializer.Deserialize<CollectionState>(p.Text)??throw new InvalidDataException("Empty snapshot"));break;
