@@ -81,6 +81,24 @@ internal static class Native
         return result.ToArray();
     }
     internal static void InjectMouse(uint flags,int data=0,int x=0,int y=0) => Send(new INPUT {Type=0,U=new UNION {Mouse=new MOUSEINPUT {Dx=x,Dy=y,Data=unchecked((uint)data),Flags=flags,Extra=Marker}}});
+    internal static void PageKey(int key)
+    {
+        if(!InteractiveDesktop())throw new InvalidOperationException("Desktop unavailable.");
+        SubmitPage(key,k=>(GetAsyncKeyState(k)&0x8000)!=0,
+            pair=>SendInput((uint)pair.Length,pair,Marshal.SizeOf<INPUT>()),
+            k=>InjectKey(k,0,true,false));
+    }
+    internal static void SubmitPage(int key,Func<int,bool> held,Func<INPUT[],uint> send,Action<int> release)
+    {
+        if(key is not (33 or 34)||new[]{16,17,18,91,92,33,34}.Any(held))
+            throw new InvalidOperationException("Release navigation keys and modifiers first.");
+        INPUT Stroke(uint flags)=>new(){Type=1,U=new(){Key=new(){Vk=(ushort)key,Flags=flags,Extra=Marker}}};
+        // One ordered extended down/up pair. Never replay a partial insertion.
+        uint sent=send([Stroke(1),Stroke(3)]);
+        if(sent==2)return;
+        if(sent==1)release(key);
+        throw new InvalidOperationException("Windows rejected the page command.");
+    }
     internal static void ShortcutKeys(ShortcutAction action)
     {
         var held=new[] {160,161,162,163,164,165,91,92}.Where(k=>(GetAsyncKeyState(k)&0x8000)!=0);

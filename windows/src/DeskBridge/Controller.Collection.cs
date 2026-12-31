@@ -132,7 +132,7 @@ internal sealed partial class Controller
             },lifetime);
         } catch(Exception e) {await UI(()=> {collection?.Fail(entry.Id,ErrorText(e));PublishCollection();},lifetime);}
     }
-    private void StartCollectionCapture(ScreenshotEntry entry,DisplayInfo? display,Task journal,string epoch)
+    private void StartCollectionCapture(ScreenshotEntry entry,DisplayInfo? display,Task journal,string epoch,bool bound=false)
     {
         if(!captureJobs.Add(entry.Id))return;
         var storage=vault;var known=Clone(settings.Mode=="Host"?collectionView:cacheState).Entries;
@@ -142,6 +142,7 @@ internal sealed partial class Controller
                 try {
                     lifetime.Token.ThrowIfCancellationRequested();
                     if(display is null)throw new InvalidOperationException("No capture display is available.");
+                    if(bound)ToolbarGesture.VerifyCapture(services,display);
                     png=services.Capture(display.Bounds).Png;
                     storage!.SaveImage(entry,png,collectionView.BudgetMiB,known);
                 } finally {imageCodec.Release();}
@@ -211,7 +212,7 @@ internal sealed partial class Controller
                     if(vault?.Has(request.Id)==true) {_ = SendStoredImage(request,p.Text,lifetime.Token);break;}
                     if(request.State=="Failed") {Send(new(){Kind="collection-fail",Id=request.Id,Revision=request.Sequence,Text=request.Error});break;}
                     if(suspended||paused) {Send(new(){Kind="collection-fail",Id=request.Id,Revision=request.Sequence,Text="Client is paused or locked."});break;}
-                    StartCollectionCapture(request,injector.Display,SaveCollection(),p.Text);break;
+                    StartCollectionCapture(request,CaptureDisplay(p),SaveCollection(),p.Text,p.ToolbarClick!=null);break;
                 case "collection-query":
                     if(settings.Mode=="Client"&&p.Text==collectionView.CollectionId) {
                         var cached=cacheState.Entries.FirstOrDefault(e=>e.Id==p.Id);
@@ -237,7 +238,9 @@ internal sealed partial class Controller
                 case "batch-prepare":
                     if(settings.Mode=="Client"&&!suspended&&!paused) {
                         if(vault?.Receipt(p.Id!) is not null) {SendProgress(p.Id!,vault.Receipt(p.Id!)!);break;}
-                        preparedBatches[p.Id!]=services.Focus();Send(new(){Kind="batch-ready",Id=p.Id,Code=1});
+                        var target=p.ToolbarClick is {} click?TakeToolbarPaste(click):null;
+                        if(target!=null)toolbarBatch=(p.Id!,target);
+                        preparedBatches[p.Id!]=target?.Focus??services.Focus();Send(new(){Kind="batch-ready",Id=p.Id,Code=1});
                     } break;
                 case "batch-ready":if(batchReady.TryGetValue(p.Id!,out var prepared))prepared.TrySetResult(p.Code==1);break;
                 case "batch-begin":if(settings.Mode=="Client")BeginClientBatch(p);break;
@@ -246,7 +249,7 @@ internal sealed partial class Controller
                     if(settings.Mode=="Client") {var r=vault?.Receipt(p.Id!);if(r is not null&&nativeBatchId!=p.Id&&ScreenshotCollection.IsActive(r.State))r.State="Uncertain";Send(new(){Kind="batch-receipt",Id=p.Id,Code=r is null?0:1,Text=r is null?null:JsonSerializer.Serialize(r)});}break;
                 case "batch-receipt":if(batchReceipts.TryGetValue(p.Id!,out var status))status.TrySetResult(p.Code==0?null:JsonSerializer.Deserialize<BatchProgress>(p.Text!));break;
                 case "batch-lease":batchLease=p.Id;break;
-                case "batch-release":preparedBatches.Remove(p.Id!);if(batchLease==p.Id)ReleaseBatchLease(p.Id!,false);break;
+                case "batch-release":if(toolbarBatch?.Id==p.Id)toolbarBatch=null;preparedBatches.Remove(p.Id!);if(batchLease==p.Id)ReleaseBatchLease(p.Id!,false);break;
                 case "batch-cancel":if(p.Id==nativeBatchId||p.Id==collectionView.Batch?.Id||p.Id==batchLease)CancelBatch(p.Text??"Peer cancelled",false);break;
             }
         } catch(Exception e) {if(p.Kind=="batch-begin")SendProgress(p.Id!,new(){State="Failed",Issued=Math.Clamp(p.Code,0,ScreenshotCollection.MaxCount),Prepared=Math.Clamp(p.Code,0,ScreenshotCollection.MaxCount),Detail="Client batch refused before start: "+ErrorText(e)});if(p.Kind=="batch-prepare")Send(new(){Kind="batch-ready",Id=p.Id,Code=0});collectionNotice="Collection operation blocked: "+ErrorText(e);UpdateCollectionView();}
@@ -371,6 +374,7 @@ internal sealed partial class Controller
     }
     private async Task RunNativeBatch(CollectionBatch batch,IReadOnlyList<ScreenshotEntry> source,BatchFocus focus)
     {
+        var toolbar=toolbarBatch is {} saved&&saved.Id==batch.Id?saved.Gesture:null;
         nativeBatchId=batch.Id;
         log.Record("batch-start",batch.Remote?"Client":"Host",batch.Id,state:"NativeDispatch",count:batch.StartIndex);
         batchDelivery!.Trace=step=>log.Record("batch-item",batch.Remote?"Client":"Host",step.BatchId,state:step.Step,count:step.Issued,sequence:step.CaptureSequence,imageId:step.ScreenshotId,clipboardSequence:step.ClipboardSequence,error:step.Error);
@@ -380,7 +384,8 @@ internal sealed partial class Controller
                 if(p.State=="Pasting"&&p.Prepared>p.Issued&&((settings.Mode=="Host"&&batch.Remote!=(ControlsRemote))||(settings.Mode=="Client"&&!RouteActive)))throw new InvalidOperationException("Active computer changed before paste; collection retained.");
                 vault!.SaveReceipt(batch.Id,p);
                 if(settings.Mode=="Host")ApplyBatchProgress(batch.Id,p);else {collectionNotice=p.Detail;UpdateCollectionView();SendProgress(batch.Id,p);}
-            },settings.Mode=="Host"?batchWork!.Token:lifetime.Token,batch.StartIndex,batch.Id);
+            },settings.Mode=="Host"?batchWork!.Token:lifetime.Token,batch.StartIndex,batch.Id,
+                checkLease:toolbar==null?null:()=>CheckToolbarPaste(toolbar));
         } catch(Exception e) {var previous=vault?.Receipt(batch.Id);var p=new BatchProgress {State="Uncertain",Issued=previous?.Issued??batch.StartIndex,Prepared=previous?.Prepared??batch.StartIndex,Read=previous?.Read??0,Detail=ErrorText(e)+" Collection retained."};if(settings.Mode=="Host")ApplyBatchProgress(batch.Id,p);else SendProgress(batch.Id,p);}
         finally {nativeBatchId=null;ReleaseBatchLease(batch.Id);}
     }

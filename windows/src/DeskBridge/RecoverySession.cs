@@ -24,6 +24,7 @@ internal sealed class RecoverySession
     internal readonly WheelLease Wheels;
 
     private readonly long started=Environment.TickCount64;
+    private readonly int ownerTid=FlightRecorder.GetCurrentThreadId();
 
     private long ui,coordinator,broker;
 
@@ -235,6 +236,7 @@ internal sealed class RecoverySession
 
             FlightRecorder.Note(FlightId.Broker,(long)Channel.Stop,Channel[RecoveryField.PhysicalHead]-Channel[RecoveryField.PhysicalTail],Channel[RecoveryField.HookStarted],Channel[RecoveryField.FrameAge]);
 
+            if(Channel.Stop==RecoveryStop.UiExpired)FlightRecorder.Current?.UiExpiry(ownerTid,Channel[RecoveryField.Stop],Channel[RecoveryField.Ui]);
             // Retirement only marks the run and queues socket disposal. It
 
             // never waits for an IO or UI callback.

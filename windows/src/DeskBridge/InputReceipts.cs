@@ -50,6 +50,7 @@ internal sealed class InputReceipts
 internal sealed class ReceiverReceipts
 {
     private long route,revision;
+    internal long Route=>route;
     internal void EndRoute(){route=revision=0;}
     internal void Enter(long generation){route=generation;revision=0;}
     internal void Before(Packet p,bool owned,bool overlap){

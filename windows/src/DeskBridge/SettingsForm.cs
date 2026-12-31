@@ -3,12 +3,19 @@ using Microsoft.Win32;
 
 namespace DeskBridge;
 
-internal sealed class SettingsForm : Form
+internal sealed partial class SettingsForm : Form
 {
     private readonly Settings settings;
-    private readonly ComboBox mode=new() {DropDownStyle=ComboBoxStyle.DropDownList,Width=110};
+    private sealed class RoleList : ComboBox
+    {
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            if(e is HandledMouseEventArgs handled)handled.Handled=true;
+        }
+    }
+    private readonly ComboBox mode=new RoleList() {DropDownStyle=ComboBoxStyle.DropDownList,Width=110};
     private readonly TextBox address=new() {Width=220,PlaceholderText="Desktop hostname or private IPv4"};
-    private readonly NumericUpDown port=new() {Minimum=1024,Maximum=65535,Width=85};
+    private readonly TextBox port=new() {Width=85};
     private readonly TextBox pairing=new() {Width=590,UseSystemPasswordChar=true};
     private readonly TextBox macPairing=new(){Width=590,UseSystemPasswordChar=true};
     private readonly CheckBox clipboard=new() {Text="Share clipboard (text and images)",AutoSize=true};
@@ -98,9 +105,8 @@ internal sealed class SettingsForm : Form
         root.SuspendLayout();
         viewport.Bounds=ClientRectangle;
         Controls.Add(viewport);viewport.Controls.Add(root);
-        mode.Items.AddRange(["Host","Client"]);mode.SelectedItem=settings.Mode;address.Text=settings.Host;port.Value=settings.Port;
+        mode.Items.AddRange(["Host","Client"]);mode.SelectedItem=settings.Mode;LoadRole();
         controls[1]=Row(Field("Mode",mode),Field("Host address",address),Field("TCP port",port));
-        pairing.Text=settings.PairingCode;
         var show=new CheckBox {Text="Show",AutoSize=true};show.CheckedChanged+=(_,_)=>pairing.UseSystemPasswordChar=!show.Checked;
         var copy=new PaletteButton {Text="Copy",AutoSize=true};copy.Click+=(_,_)=>Guard(()=>Clipboard.SetText(pairing.Text));
         generate.Click+=(_,_)=>Guard(()=> {Engine?.Disconnect();using var cert=settings.HostCertificate();settings.PairingCode=Pairing.Create(PeerConnection.Fingerprint(cert));pairing.Text=settings.PairingCode;settings.Save();});
@@ -112,7 +118,7 @@ internal sealed class SettingsForm : Form
         {
             macPairing.Text=settings.MacPairingCode;macPairing.ReadOnly=true;macPairing.Dock=DockStyle.Fill;
             var macCopy=new PaletteButton{Text="Copy Mac code",AutoSize=true};macCopy.Click+=(_,_)=>Guard(()=>{macPairing.Text=settings.EnsureMacPairing();Clipboard.SetText(macPairing.Text);});
-            var import=new PaletteButton{Text="Import 1.3.4 settings",AutoSize=true};import.Click+=(_,_)=>Guard(()=>{if(Engine?.Started==true)throw new InvalidOperationException("Disconnect first.");Settings.ImportLegacy(settings);pairing.Text=settings.PairingCode;importNeedsRestart=true;MessageBox.Show(this,"Copied legacy settings into DeskBridge2. Original settings unchanged. Exit from the tray and reopen 2.0 before connecting.","Import complete");});
+            var import=new PaletteButton{Text="Import 1.3.4 settings",AutoSize=true};import.Click+=(_,_)=>Guard(()=>{if(Engine?.Started==true)throw new InvalidOperationException("Disconnect first.");if(!ConfirmImport())return;Settings.ImportLegacy(settings);Imported();MessageBox.Show(this,"Copied legacy settings into DeskBridge2. Original settings unchanged. Exit from the tray and reopen 2.0 before connecting.","Import complete");});
             var macBlock=new TableLayoutPanel{Dock=DockStyle.Fill,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=3};
             macBlock.ColumnStyles.Add(new(SizeType.Percent,100));for(int row=0;row<3;row++)macBlock.RowStyles.Add(new(SizeType.AutoSize));
             macControls=macBlock;macBlock.Controls.Add(new Label{Text="Mac client · TCP "+settings.MacPort+" · separate pairing code",AutoSize=true,Dock=DockStyle.Fill},0,0);
@@ -131,7 +137,7 @@ internal sealed class SettingsForm : Form
             var reveal=new CheckBox{Text="Show",AutoSize=true};reveal.CheckedChanged+=(_,_)=>mobileCode.UseSystemPasswordChar=!reveal.Checked;
             var copyMobile=new PaletteButton{Text="Copy Mobile code",AutoSize=true};copyMobile.Click+=(_,_)=>Guard(()=>{mobileCode.Text=settings.EnsureMobilePairing();Clipboard.SetText(mobileCode.Text);});
             var revoke=new PaletteButton{Text="Revoke / new Mobile code",AutoSize=true};revoke.Click+=(_,_)=>Guard(()=>{Engine?.RevokeMobile();mobileCode.Text=settings.MobilePairingCode;});
-            var import20=new PaletteButton{Text="Copy 2.0 settings",AutoSize=true};import20.Click+=(_,_)=>Guard(()=>{if(Engine?.Started==true)throw new InvalidOperationException("Disconnect first");Settings.Import20(settings);importNeedsRestart=true;MessageBox.Show(this,"Copied pairing and layout into DeskBridge22. DeskBridge2 was not changed. Exit this candidate and reopen before connecting. Finish any 2.0 screenshot batch before moving to the candidate.","Restart candidate");});
+            var import20=new PaletteButton{Text="Copy 2.0 settings",AutoSize=true};import20.Click+=(_,_)=>Guard(()=>{if(Engine?.Started==true)throw new InvalidOperationException("Disconnect first");if(!ConfirmImport())return;Settings.Import20(settings);Imported();MessageBox.Show(this,"Copied pairing and layout into DeskBridge22. DeskBridge2 was not changed. Exit this candidate and reopen before connecting. Finish any 2.0 screenshot batch before moving to the candidate.","Restart candidate");});
             var swapped=new CheckBox{Text="Mac client has Swap Control/Command enabled",AutoSize=true,Checked=settings.MobileMacSwap};swapped.CheckedChanged+=(_,_)=>{settings.MobileMacSwap=swapped.Checked;settings.Save();};
             enabled.CheckedChanged+=(_,_)=>Guard(()=>{settings.MobileEnabled=enabled.Checked;if(enabled.Checked)mobileCode.Text=settings.EnsureMobilePairing();settings.Save();Engine?.ApplyPreferences();});
             var block=new TableLayoutPanel{AutoSize=true,Dock=DockStyle.Fill,ColumnCount=1,RowCount=5};block.ColumnStyles.Add(new(SizeType.Percent,100));
@@ -140,12 +146,11 @@ internal sealed class SettingsForm : Form
         }
         var identify=new PaletteButton {Text="Identify",AutoSize=true};identify.Click+=(_,_)=>Engine?.Identify();
         reset.Click+=(_,_)=>Arrangement.ResetLayout();
-        apply.Click+=(_,_)=>Guard(()=> {if(Arrangement.ValidateLayout() is {} error)throw new InvalidOperationException(error);SaveFields();Engine?.ApplyLayout();status.Text="Layout saved. Sharing uses the touching edges.";});
+        apply.Click+=(_,_)=>Guard(()=> {if(Arrangement.ValidateLayout() is {} error)throw new InvalidOperationException(error);if(!SaveFields())return;Engine?.ApplyLayout();status.Text="Layout saved. Sharing uses the touching edges.";});
         controls[5]=Row(identify,reset,apply,applyLayoutHint);
         clipboard.Checked=settings.Clipboard;clipboard.CheckedChanged+=(_,_)=> {settings.Clipboard=clipboard.Checked;Engine?.ApplyPreferences();};
         for(int i=1;i<=24;i++)emergency.Items.Add("F"+i);emergency.SelectedIndex=settings.EmergencyKey-(int)Keys.F1;
         controls[6]=Row(clipboard,new Label {Text="Emergency return / pause: Ctrl + Alt +",AutoSize=true},emergency);
-        automatic.Checked=settings.AutoConnect;
         if(!preview) {using var key=Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");startup.Checked=key?.GetValue("DeskBridge22") is string;}
         startup.CheckedChanged+=(_,_)=>Guard(()=> {
             using var key=Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
@@ -162,9 +167,9 @@ internal sealed class SettingsForm : Form
         shortcuts.Controls.Add(Row(mouseShortcuts,softwareShortcuts,middlePaste),0,1);
         shortcuts.Controls.Add(Row(Field("Screenshot: Ctrl + Alt + Shift +",captureShortcut),Field("Paste: Ctrl + Alt + Shift +",pasteShortcut)),0,2);
         controls[8]=shortcuts;
-        connect.Click+=(_,_)=>Guard(()=> {if(Engine?.Started==true) {Engine.Disconnect();settings.AutoConnect=false;automatic.Checked=false;settings.Save();}else {SaveFields();settings.AutoConnect=true;automatic.Checked=true;settings.Save();Engine?.Connect();}});
+        connect.Click+=(_,_)=>Guard(()=> {if(Engine?.Started==true) {Engine.Disconnect();settings.AutoConnect=false;automatic.Checked=false;settings.Save();}else {if(!SaveFields(true))return;Engine?.Connect();}});
         pause.Click+=(_,_)=>Engine?.TogglePause();
-        var save=new PaletteButton {Text="Save settings",AutoSize=true};save.Click+=(_,_)=>Guard(()=> {SaveFields();status.Text="Settings saved.";});
+        var save=new PaletteButton {Text="Save settings",AutoSize=true};save.Click+=(_,_)=>Guard(()=> {if(!SaveFields())return;status.Text="Settings saved.";});
         collect.Checked=settings.CollectScreenshots;autoClear.Checked=settings.AutoClearScreenshots;collectionLimit.Value=settings.CollectionLimit;collectionBudget.Value=settings.CollectionBudgetMiB;pasteDelay.Value=settings.BatchPasteDelayMs;
         clearCollection.Click+=(_,_)=>ConfirmClear();cancelBatch.Click+=(_,_)=>Engine?.CancelBatch();
         prepareResume.Click+=(_,_)=>Engine?.PrepareBatchResume();
@@ -225,7 +230,7 @@ internal sealed class SettingsForm : Form
             };
             appearance.Controls.Add(option);
         }
-        mode.SelectedIndexChanged+=(_,_)=> {Engine?.Disconnect();UpdateMode();};UpdateMode();
+        mode.SelectedIndexChanged+=(_,_)=> {Engine?.Disconnect();LoadRole();UpdateMode();};UpdateMode();
         FormClosing+=(_,e)=> {if(!exiting){e.Cancel=true;if(OwnerExit is null)Hide();else Exit();}};
         // Apply the latest width once a resize burst settles. Reflowing all of
         // the auto-sized sections for every intermediate size can starve the
@@ -327,6 +332,7 @@ internal sealed class SettingsForm : Form
         if(current==palette)return;
         palette=current;
         current.Apply(this);
+        foreach(var bar in bars.Values)bar.SetPalette(current);
         current.Caption(this);
         foreach(var owned in OwnedForms)
             if(owned is PoolView pool)pool.ApplyAppearance(current);
@@ -433,10 +439,10 @@ internal sealed class SettingsForm : Form
     }
     private void UpdateMode()
     {
-        bool host=(string?)mode.SelectedItem=="Host";roomTitle.Text=host?"DeskBridge Host":"DeskBridge Client";pairing.ReadOnly=host;address.Enabled=!host;Arrangement.Editable=host;apply.Enabled=host;reset.Enabled=host;generate.Enabled=host;
+        bool host=(string?)mode.SelectedItem=="Host";roomTitle.Text=host?"DeskBridge Host":"DeskBridge Client";pairing.ReadOnly=host;address.Enabled=!host;Arrangement.Editable=host;apply.Enabled=host;reset.Enabled=host;generate.Enabled=host&&settings.Mode=="Host";
         apply.Visible=reset.Visible=applyLayoutHint.Visible=host;
-        if(macControls is not null)macControls.Visible=host;
-        if(mobileControls is not null)mobileControls.Visible=host;
+        if(macControls is not null)macControls.Visible=host&&settings.Mode=="Host";
+        if(mobileControls is not null)mobileControls.Visible=host&&settings.Mode=="Host";
         foreach(var c in new Control[] {mouseShortcuts,softwareShortcuts,middlePaste,captureShortcut,pasteShortcut})c.Enabled=host;
         collectionLimit.Minimum=host?Settings.MinimumImages:1;collect.Enabled=host;autoClear.Enabled=host;collectionLimit.Enabled=collectionBudget.Enabled=host;pasteDelay.Enabled=host;
         Arrangement.AccessibleDescription=host?"Host display arrangement":"Display arrangement is controlled by the Host";
@@ -447,26 +453,75 @@ internal sealed class SettingsForm : Form
     {
         try {action();}catch(Exception e) {MessageBox.Show(this,e.Message,"DeskBridge",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
     }
-    private void SaveFields()
+    private void LoadRole()
+    {
+        var profile=settings.ForRole((string)mode.SelectedItem!);
+        address.Text=settings.Host;
+        port.Text=profile.Port==0?"":profile.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        pairing.Text=profile.Pairing;
+        automatic.Checked=profile.Automatic;
+        if(profile.Port==0)status.Text="No saved TCP port. Enter the correct port before connecting.";
+    }
+    private Func<string,bool>? fixtureConfirm;
+    private bool ConfirmEndpoint(string prompt)=>fixtureConfirm?.Invoke(prompt)??
+        MessageBox.Show(this,prompt,"DeskBridge connection settings",MessageBoxButtons.YesNo,
+            MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)==DialogResult.Yes;
+    private bool ConfirmImport()=>ConfirmEndpoint("Replace settings including the saved endpoint and pairing with the imported profile?");
+    private void Imported()
+    {
+        importNeedsRestart=true;
+        mode.SelectedItem=settings.Mode;
+        LoadRole();UpdateMode();settings.NoteEndpoint(5);
+    }
+    private bool SaveFields(bool connecting=false)
     {
         if(importNeedsRestart)throw new InvalidOperationException("Exit this candidate and reopen it to use copied settings.");
         string newMode=(string)mode.SelectedItem!;string code=pairing.Text.Trim();
         if(code.Length>0)_=Pairing.Parse(code);
-        if(newMode=="Client" && (string.IsNullOrWhiteSpace(address.Text)||code.Length==0))throw new InvalidOperationException("Enter the desktop hostname/IP and its full pairing code.");
+        string host=newMode=="Client"?address.Text.Trim():settings.Host;
+        if(!int.TryParse(port.Text.Trim(),System.Globalization.NumberStyles.None,System.Globalization.CultureInfo.InvariantCulture,out int requested)||!settings.ValidPort(requested))
+            throw new InvalidOperationException("Enter a TCP port from 1024 through 65535 distinct from the Mac and mobile ports.");
+        if(newMode=="Client" && (!Settings.ValidAddress(host)||code.Length==0))throw new InvalidOperationException("Enter the desktop hostname/IP and its full pairing code.");
         int screenshot=(int)Keys.F1+captureShortcut.SelectedIndex,paste=(int)Keys.F1+pasteShortcut.SelectedIndex,escape=(int)Keys.F1+emergency.SelectedIndex;
         Settings.ValidateShortcuts(new Settings {CaptureShortcutKey=screenshot,PasteShortcutKey=paste,EmergencyKey=escape});
         bool modeChange=settings.Mode!=newMode;
-        bool connectionChange=modeChange||settings.Host!=address.Text.Trim()||settings.Port!=(int)port.Value||settings.PairingCode!=code;
+        var prior=settings.ForRole(newMode);
+        bool changed=host!=settings.Host||requested!=prior.Port;
+        bool connectionChange=modeChange||changed||settings.PairingCode!=code;
+        if(modeChange&&!settings.ValidPort(settings.Port))throw new InvalidOperationException("Save a valid port for the current role first.");
         if(modeChange&&Engine?.CanChangeMode==false)throw new InvalidOperationException("Wait for screenshot collection work to finish before changing mode.");
+        if(modeChange||changed){
+            string target=newMode=="Client"?$"Client destination {host} on TCP {requested}":$"Host listener on TCP {requested}";
+            if(!ConfirmEndpoint($"Save {target}?")){
+                settings.NoteEndpoint(4,prior.Port,host!=settings.Host);
+                mode.SelectedItem=settings.Mode;LoadRole();return false;
+            }
+        }
         if(connectionChange&&!modeChange)Engine?.Disconnect();
-        settings.Mode=newMode;settings.Host=address.Text.Trim();settings.Port=(int)port.Value;settings.PairingCode=code;
-        settings.Clipboard=clipboard.Checked;settings.AutoConnect=automatic.Checked;settings.EmergencyKey=(int)Keys.F1+emergency.SelectedIndex;
-        settings.MouseShortcuts=mouseShortcuts.Checked;settings.SoftwareMouseShortcuts=softwareShortcuts.Checked;settings.MiddleButtonPaste=middlePaste.Checked;
-        settings.CaptureShortcutKey=screenshot;settings.PasteShortcutKey=paste;
-        if(newMode=="Host") {settings.CollectScreenshots=collect.Checked;settings.AutoClearScreenshots=autoClear.Checked;settings.CollectionLimit=(int)collectionLimit.Value;settings.CollectionBudgetMiB=(int)collectionBudget.Value;settings.BatchPasteDelayMs=(int)pasteDelay.Value;}
-        settings.Save();
+        var current=settings.ForRole(settings.Mode);
+        var previous=settings.OtherConnection;
+        var approvals=settings.RememberedFiles;
+        string oldHost=settings.Host;
+        try{
+            if(modeChange)settings.OtherConnection=current;
+            settings.Mode=newMode;settings.Host=host;settings.Port=requested;settings.PairingCode=code;
+            settings.AutoConnect=connecting||automatic.Checked;
+            settings.Clipboard=clipboard.Checked;settings.EmergencyKey=(int)Keys.F1+emergency.SelectedIndex;
+            settings.MouseShortcuts=mouseShortcuts.Checked;settings.SoftwareMouseShortcuts=softwareShortcuts.Checked;settings.MiddleButtonPaste=middlePaste.Checked;
+            settings.CaptureShortcutKey=screenshot;settings.PasteShortcutKey=paste;
+            if(newMode=="Host") {settings.CollectScreenshots=collect.Checked;settings.AutoClearScreenshots=autoClear.Checked;settings.CollectionLimit=(int)collectionLimit.Value;settings.CollectionBudgetMiB=(int)collectionBudget.Value;settings.BatchPasteDelayMs=(int)pasteDelay.Value;}
+            settings.Save();
+        }catch{
+            settings.OtherConnection=previous;settings.Mode=current.Mode;settings.Host=oldHost;settings.Port=current.Port;
+            settings.PairingCode=current.Pairing;settings.AutoConnect=current.Automatic;settings.RememberedFiles=approvals;
+            LoadRole();throw;
+        }
+        if(modeChange||changed)settings.NoteEndpoint(2,prior.Port,host!=oldHost);
+        automatic.Checked=settings.AutoConnect;
+        if(modeChange)UpdateMode();
         if(modeChange&&Engine is not null)Engine=Engine.RecreateForMode();else Engine?.ApplyPreferences();
         if(connectionChange && newMode=="Host") {using var cert=settings.HostCertificate();pairing.Text=settings.PairingCode;}
+        return true;
     }
     internal void CreateTray()
     {
@@ -476,6 +531,7 @@ internal sealed class SettingsForm : Form
         trayCollection=new(collectionCount.Text) {Enabled=false};trayClear=new("Clear Collection",null,(_,_)=>ConfirmClear()) {Enabled=clearCollection.Enabled};trayCancel=new("Cancel Batch",null,(_,_)=>Engine?.CancelBatch()) {Enabled=cancelBatch.Enabled};
         menu.Items.Add(new ToolStripSeparator());menu.Items.Add(trayCollection);menu.Items.Add(trayClear);menu.Items.Add(trayCancel);menu.Items.Add(new ToolStripMenuItem("Ordinary paste: physical Ctrl+V") {Enabled=false});
         trayRestore=new("Restore Last Batch",null,(_,_)=>Engine?.RestoreLastBatch()) {Enabled=restoreBatch.Enabled};menu.Items.Add(trayRestore);
+        AddCaptureBar(menu);
         menu.Items.Add("Start with Windows",null,(_,_)=>startup.Checked=!startup.Checked);menu.Items.Add(new ToolStripSeparator());menu.Items.Add("Exit",null,(_,_)=>Exit());
         tray=new NotifyIcon {Text="DeskBridge",ContextMenuStrip=menu};RefreshTray();tray.Visible=true;tray.DoubleClick+=(_,_)=>Open();
     }
@@ -533,7 +589,7 @@ internal sealed class SettingsForm : Form
     }
     protected override void Dispose(bool disposing)
     {
-        if(disposing) {fitTimer.Dispose();DismissIdentification();if(tray is not null) {var menu=tray.ContextMenuStrip;tray.Visible=false;tray.Dispose();tray=null;menu?.Dispose();}trayCounter.Dispose();}
+        if(disposing) {DisposeBars();fitTimer.Dispose();DismissIdentification();if(tray is not null) {var menu=tray.ContextMenuStrip;tray.Visible=false;tray.Dispose();tray=null;menu?.Dispose();}trayCounter.Dispose();}
         base.Dispose(disposing);
     }
     internal void Open() {Show();WindowState=FormWindowState.Normal;Activate();}
@@ -683,6 +739,7 @@ internal sealed class SettingsForm : Form
         if(m.Msg==0x31D)Engine?.ClipboardChanged();
         if(m.Msg==0x2B1)Engine?.SessionChanged((int)m.WParam);
         base.WndProc(ref m);
+        if(m.Msg is 0x007e or 0x02e0 or 0x001a)ScheduleBars();
         if(m.Msg is 0x001A or 0x031A)ApplyAppearance();
     }
 }

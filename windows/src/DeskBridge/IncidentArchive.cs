@@ -16,7 +16,7 @@ internal sealed class IncidentArchive(string prefix,int limit,Guid run)
     internal void Observe(FlightRecorder.Row row,byte[] bytes)
     {
         bool trigger=Important(row.Id,row.B,row.C);
-        if(trigger || following>0 || row.Group!=0 || row.Id is FlightId.FileGrant or FlightId.PeerSuspend){
+        if(trigger || following>0 || row.Group!=0 || row.Id is FlightId.FileGrant or FlightId.PeerSuspend or FlightId.Endpoint or FlightId.UiExpiryContext or FlightId.SharingRecovery){
             string path=prefix+".incidents.jsonl";
             using(var batch=new MemoryStream()){
                 void Add(byte[] line){batch.Write(line);batch.WriteByte(10);}

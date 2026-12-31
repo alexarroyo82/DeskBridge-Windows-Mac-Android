@@ -369,7 +369,7 @@ internal sealed partial class HostEngine : IDisposable
         SendHello(s);
     }
     private void SendHello(HostSession s)=>s.Send(new(){Kind="hello",Displays=locals,Code=s==Mac?10:8,Text="DB2:"+s.Slot,IdentifyVersion=LayoutView.IdentifyVersion,
-        InputReceiptVersion=s==Surface?InputReceipts.Version:0});
+        ToolbarVersion=s==Surface?1:0,InputReceiptVersion=s==Surface?InputReceipts.Version:0});
     private void ReleaseCapture(HostSession s,string id)
     {
         s.Captures.Remove(id);
@@ -381,6 +381,7 @@ internal sealed partial class HostEngine : IDisposable
     }
     private void AdvanceRoute()
     {
+        toolbarRelease=default;
         inputReceipts.EndRoute();
         routeStatusPending=null;
         mobile?.RotateWheels();
@@ -512,11 +513,20 @@ internal sealed partial class HostEngine : IDisposable
         }
         if(p.Kind is "button" or "key"){
             if(s==Surface&&s.ReceiptCapable&&active==slot&&s.Connection is {} wire)
+            {
                 p=inputReceipts.Prepare(wire,routeGeneration,p);
+                // Only a click released while the Host has opted in can authorize
+                // a request. An older or disabled Host supplies no such marker.
+                if(settings.ShowCaptureBar&&p is {Kind:"button",Down:false,Code:1,Id:not null})
+                    p=p with {ToolbarVersion=1};
+            }
             else inputReceipts.Unverified();
         }
         if(p.Kind is "enter" or "release")FlightRecorder.Note(FlightId.Route,s==Surface?1:2,p.Kind=="enter"?1:0,routeGeneration,s.Connection?.DiagnosticId??0);
         bool sent=s.Send(p);
+        if(s==Surface&&p.Kind is "button" or "key")
+            toolbarRelease=sent&&p.ToolbarVersion==1
+                ?(s.Connection,p.Id,Environment.TickCount64):default;
         if(p.Kind=="release"&&active==slot){active=DeviceSlots.Desktop;AdvanceRoute();CancelUnfinishedPasteOnCrossing();}
         if(!sent){
             if(p.Kind is "button" or "key")inputReceipts.Unverified();
@@ -674,6 +684,7 @@ internal sealed partial class HostEngine : IDisposable
         }
         if(!s.Hello)return;
         switch(p.Kind) {
+            case "toolbar":ReceiveToolbar(s,p);return;
             case "identify":
                 if(p.Code==0&&p.LayoutDisplays is null&&s.Available&&(s==Mac||s.IdentifyCapable)&&
                     !paused&&!suspended&&SharingLease())Identify();
@@ -861,36 +872,43 @@ internal sealed partial class HostEngine : IDisposable
         try {if(content.Image is {} image)foreach(var p in ClipboardImages.Packets(image.Png,image.Width,image.Height,revision)){if(s.OutgoingId!=id||s.Connection!=connection)return;if(!await connection.SendBulkAsync(p with {Id=id},lifetime.Token))break;}}
         catch(Exception){appliedAck.TrySetResult(false);}
     }
-    internal void Shortcut(ShortcutAction action,string? selected=null)
+    internal void Shortcut(ShortcutAction action,string? selected=null,ToolbarGesture? toolbar=null,string? click=null)
     {
         if(!SharingLease())return;
         if(!ready)return;
         string target=selected??active;
         if(paused||suspended)return;
-        if(action==ShortcutAction.CaptureScreen&&State.Enabled){Capture(target);return;}
-        if(action==ShortcutAction.CaptureScreen&&target==DeviceSlots.Desktop){CaptureOrdinary();return;}
-        if(action==ShortcutAction.Paste){var scope=recovery;long route=routeGeneration;_=Dispatch(()=>Paste(target,scope,route));return;}
+        if(action==ShortcutAction.CaptureScreen&&State.Enabled){Capture(target,toolbar?.Display,click);return;}
+        if(action==ShortcutAction.CaptureScreen&&target==DeviceSlots.Desktop){CaptureOrdinary(toolbar?.Display);return;}
+        if(action==ShortcutAction.Paste){var scope=recovery;long route=routeGeneration;_=Dispatch(()=>Paste(target,scope,route,toolbar,click));return;}
         if(target==DeviceSlots.Desktop){os.Keys(action);return;}
-        var s=Find(target);if(s?.Available==true)s.Send(new(){Kind="action",Id=Guid.NewGuid().ToString(),Code=(int)action});
+        var s=Find(target);if(s?.Available==true)s.Send(new(){Kind="action",Id=Guid.NewGuid().ToString(),Code=(int)action,ToolbarClick=click});
     }
     private void SelectScreenshots()
     {
         incomingApplied?.TrySetResult(false);incomingApplied=null;clipboardEpoch++;clipboardIntent=null;clipboardSource=null;ordinary=null;
         foreach(var s in Sessions){s.IncomingId=null;s.ClipboardImage.Cancel();s.Applied?.TrySetResult(false);s.Applied=null;}
     }
-    private void CaptureOrdinary()
+    private Box CaptureBounds(DisplayInfo? bound)
+    {
+        if(bound!=null)return bound.Bounds;
+        var display=locals.FirstOrDefault(d=>d.Primary)??locals[0];
+        if(os.NativeInput&&Native.GetCursorPos(out var p))
+            display=locals.FirstOrDefault(d=>d.Bounds.Contains(new(p.X,p.Y)))??display;
+        return display.Bounds;
+    }
+    private void CaptureOrdinary(DisplayInfo? bound=null)
     {
         if(captureJobs.Count>=16){notice="Capture queue busy; wait for the pending screenshot.";Publish();return;}
         string id=Guid.NewGuid().ToString();Intent(id,null);long epoch=clipboardEpoch;
-        var display=locals.FirstOrDefault(d=>d.Primary)??locals[0];
-        if(os.NativeInput){Native.GetCursorPos(out var p);display=locals.FirstOrDefault(d=>d.Bounds.Contains(new(p.X,p.Y)))??display;}
+        var bounds=CaptureBounds(bound);
         captureJobs.Add(id);var previous=captureTail;
-        incomingWork=captureTail=Dispatch(()=>CaptureOrdinaryWork(id,epoch,display.Bounds,previous));
+        incomingWork=captureTail=Dispatch(()=>CaptureOrdinaryWork(id,epoch,bounds,previous,bound));
     }
-    private async Task CaptureOrdinaryWork(string id,long epoch,Box bounds,Task previous)
+    private async Task CaptureOrdinaryWork(string id,long epoch,Box bounds,Task previous,DisplayInfo? bound)
     {
         try {
-            await previous;var image=await Task.Run(()=>os.Capture(bounds),lifetime.Token);var content=new ClipboardContent(Image:image);
+            await previous;var image=await Task.Run(()=>{ToolbarGesture.VerifyCapture(os,bound);return os.Capture(bounds);},lifetime.Token);var content=new ClipboardContent(Image:image);
             for(int n=0;;n++) {
                 if(epoch!=clipboardEpoch||suspended||disposed)return;
                 try{os.Write(view.Handle,content);clipboardSequence=os.Sequence();break;}catch(ExternalException)when(n<20){await Task.Delay(75,lifetime.Token);}
@@ -899,7 +917,7 @@ internal sealed partial class HostEngine : IDisposable
         }catch(Exception e){notice="Screenshot skipped: "+Error(e);Publish();}
         finally{captureJobs.Remove(id);}
     }
-    private void Capture(string target)
+    private void Capture(string target,DisplayInfo? bound=null,string? click=null)
     {
         try {
             if(Busy)throw new InvalidOperationException("Cancel the active batch before capturing.");
@@ -909,14 +927,13 @@ internal sealed partial class HostEngine : IDisposable
             if(s is not null&&Slots>=s.CollectionCapacity)throw new IOException($"This receiver supports {s.CollectionCapacity} images. Finish this batch or capture on an updated device.");
             var entry=collection.Reserve(s?.Slot??"Host",s==Mac?s.Profile:"");SelectScreenshots();notice="";var journal=Save();Publish();
             string epoch=State.CollectionId;
-            if(s is not null){var connection=s.Connection;_=Dispatch(()=>RequestCapture(s,entry,journal,epoch,connection));return;}
-            var display=locals.FirstOrDefault(d=>d.Primary)??locals[0];
-            if(os.NativeInput){Native.GetCursorPos(out var p);display=locals.FirstOrDefault(d=>d.Bounds.Contains(new(p.X,p.Y)))??display;}
+            if(s is not null){var connection=s.Connection;_=Dispatch(()=>RequestCapture(s,entry,journal,epoch,connection,click));return;}
+            var bounds=CaptureBounds(bound);
             captureJobs.Add(entry.Id);var previous=captureTail;
-            captureTail=Dispatch(()=>CaptureLocal(previous,journal,entry,epoch,display.Bounds));
+            captureTail=Dispatch(()=>CaptureLocal(previous,journal,entry,epoch,bounds,bound));
         }catch(Exception e){notice=Error(e);Publish();}
     }
-    private async Task CaptureLocal(Task previous,Task journal,ScreenshotEntry entry,string epoch,Box bounds)
+    private async Task CaptureLocal(Task previous,Task journal,ScreenshotEntry entry,string epoch,Box bounds,DisplayInfo? bound)
     {
         bool Current()=>!disposed&&State.CollectionId==epoch&&entry.State=="Pending";
         try {
@@ -924,19 +941,19 @@ internal sealed partial class HostEngine : IDisposable
             if(!Current())return;
             byte[] png;
             await codec.WaitAsync(lifetime.Token);
-            try{png=await Task.Run(()=>{using var capture=FlightRecorder.Measure(Op.Capture);return os.Capture(bounds).Png;},lifetime.Token);}finally{codec.Release();}
+            try{png=await Task.Run(()=>{using var capture=FlightRecorder.Measure(Op.Capture);ToolbarGesture.VerifyCapture(os,bound);return os.Capture(bounds).Png;},lifetime.Token);}finally{codec.Release();}
             if(!Current())return;
             await PersistImage(entry,png);
             if(Current())FinishCapture(entry,png);
         }catch(Exception e){if(Current())FailCapture(entry,Error(e));}
         finally{captureJobs.Remove(entry.Id);}
     }
-    private async Task RequestCapture(HostSession s,ScreenshotEntry entry,Task journal,string epoch,PeerConnection? connection)
+    private async Task RequestCapture(HostSession s,ScreenshotEntry entry,Task journal,string epoch,PeerConnection? connection,string? click)
     {
         bool Current()=>!disposed&&State.CollectionId==epoch&&entry.State=="Pending"&&connection==s.Connection;
         try {
             await journal;
-            if(Current()&&(!s.Available||!s.Send(new(){Kind="collection-capture",Id=entry.Id,Revision=entry.Sequence,Text=epoch})))
+            if(Current()&&(!s.Available||!s.Send(new(){Kind="collection-capture",Id=entry.Id,Revision=entry.Sequence,Text=epoch,ToolbarClick=click})))
                 FailCapture(entry,"Capture request not delivered; no local substitute.");
         }catch(Exception e){if(Current())FailCapture(entry,Error(e));}
     }
@@ -1034,13 +1051,13 @@ internal sealed partial class HostEngine : IDisposable
             if(!await answer.Task.WaitAsync(TimeSpan.FromSeconds(3),ct))throw new IOException("Destination clipboard is not ready.");
         }catch(TimeoutException){os.CommunicationTrace?.Probe("request expired");throw;}finally{s.Probes.Remove(id);}
     }
-    private async Task Paste(string target,RecoverySession? scope,long route)
+    private async Task Paste(string target,RecoverySession? scope,long route,ToolbarGesture? toolbar,string? click)
     {
         if(Busy)return;pasting=true;long operation=++pasteGeneration;BatchFocus focus=default;
         string phase="route and lease";
         try {
             RequireSharingLease(scope);
-            if(route!=routeGeneration||target!=active)throw new IOException("Paste target changed.");if(target==DeviceSlots.Desktop)focus=os.Focus();
+            if(route!=routeGeneration||target!=active)throw new IOException("Paste target changed.");CheckToolbar(toolbar);if(target==DeviceSlots.Desktop)focus=toolbar?.Focus??os.Focus();
             ClipboardChanged();var s=Find(target);
             // Flush pending source notifications. An unavailable inactive client
             // never blocks the other destination or destroys its state.
@@ -1058,20 +1075,20 @@ internal sealed partial class HostEngine : IDisposable
             }
             if(route!=routeGeneration||target!=active)throw new IOException("Paste target changed.");
             RequireSharingLease(scope);
-            phase="paste dispatch";
-            if(State.Enabled&&State.UseScreenshots&&Slots>0){await PasteCollection(target,focus,scope);return;}
+            phase="paste dispatch";CheckToolbar(toolbar);
+            if(State.Enabled&&State.UseScreenshots&&Slots>0){await PasteCollection(target,focus,scope,toolbar,click);return;}
             if(s is not null) {
                 if(!s.Available)throw new IOException("Destination unavailable.");
                 if(settings.Clipboard&&clipboardReader is not null&&localClipboardReadFailure==clipboardEpoch)
                     throw new IOException("Latest clipboard copy could not be read. Copy again before pasting remotely.");
                 for(int n=0;n<4;n++){var ack=s.Applied;if(ack is not null&&!await ack.Task.WaitAsync(TimeSpan.FromSeconds(12),lifetime.Token))throw new IOException("Clipboard was not applied on destination.");if(ack==s.Applied)break;}
                 RequireSharingLease(scope);
-                if(route!=routeGeneration)throw new IOException("Destination changed before Paste.");s.Send(new(){Kind="action",Id=Guid.NewGuid().ToString(),Code=(int)ShortcutAction.Paste});
+                if(route!=routeGeneration)throw new IOException("Destination changed before Paste.");CheckToolbar(toolbar);s.Send(new(){Kind="action",Id=Guid.NewGuid().ToString(),Code=(int)ShortcutAction.Paste,ToolbarClick=click});
             }else{if(os.Focus()!=focus)throw new IOException("Paste focus changed.");RequireSharingLease(scope);os.Keys(ShortcutAction.Paste);}
         }catch(Exception e){os.CommunicationTrace?.PasteFailure(phase,e);notice="Paste not completed: "+Error(e);if(collection.Busy)collection.Cancel(notice);_=Save();Publish();}
         finally {if(operation==pasteGeneration)pasting=false;Publish();}
     }
-    private async Task PasteCollection(string target,BatchFocus focus,RecoverySession? scope)
+    private async Task PasteCollection(string target,BatchFocus focus,RecoverySession? scope,ToolbarGesture? toolbar,string? click)
     {
         using var batchOperation=FlightRecorder.Measure(Op.Batch);
         if(Find(target) is {} receiver&&Slots>receiver.CollectionCapacity)
@@ -1111,7 +1128,8 @@ internal sealed partial class HostEngine : IDisposable
                     // Windows serializes commands behind prior view projections.
                     // Capture focus before posting this attempt's Waiting view.
                     // No input is issued until staging and focus revalidation.
-                    if(active!=target||!s.Available||!s.Send(new(){Kind="batch-prepare",Id=batch.Id}))
+                    CheckToolbar(toolbar);
+                    if(active!=target||!s.Available||!s.Send(new(){Kind="batch-prepare",Id=batch.Id,ToolbarClick=click}))
                         throw new IOException("Destination unavailable during paste preparation.");
                     if(s==Surface)Publish();
                     if(!await ready.Task.WaitAsync(TimeSpan.FromSeconds(5),ct))throw new IOException("Destination focus not ready.");
@@ -1123,7 +1141,7 @@ internal sealed partial class HostEngine : IDisposable
                 foreach(string id in batch.Entries.Skip(batch.StartIndex)){ct.ThrowIfCancellationRequested();if(!s.Available||active!=target)throw new IOException("Destination changed/disconnected.");var ack=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);s.ImageAcks[id]=ack;try{if(!await SendStored(s,collection.Find(id)!,ct)||!await ack.Task.WaitAsync(TimeSpan.FromSeconds(30),ct))throw new IOException("Screenshot staging failed.");}finally{s.ImageAcks.Remove(id);}}
                 batch.State="Pasting";batch.Dispatched=true;s.LastProgress=Environment.TickCount64;s.BatchDone=new(TaskCreationOptions.RunContinuationsAsynchronously);await Save();
                 foreach(var client in Sessions.Where(c=>c.Available))client.Send(new(){Kind="batch-lease",Id=batch.Id});
-                ct.ThrowIfCancellationRequested();RequireSharingLease(scope);if(active!=target||!s.Available||batch.Entries.Count>s.CollectionCapacity||!s.Send(new(){Kind="batch-begin",Id=batch.Id,Code=batch.StartIndex,Text=JsonSerializer.Serialize(batch)}))throw new IOException("Batch dispatch failed.");Publish();
+                ct.ThrowIfCancellationRequested();RequireSharingLease(scope);CheckToolbar(toolbar);if(active!=target||!s.Available||batch.Entries.Count>s.CollectionCapacity||!s.Send(new(){Kind="batch-begin",Id=batch.Id,Code=batch.StartIndex,Text=JsonSerializer.Serialize(batch)}))throw new IOException("Batch dispatch failed.");Publish();
                 while(!s.BatchDone.Task.IsCompleted){await Task.Delay(100,ct);if(Environment.TickCount64-s.LastProgress>30000)throw new TimeoutException("Paste progress timed out; retain collection and reconcile before retry.");}
                 terminal=await s.BatchDone.Task;
             }else {
@@ -1133,7 +1151,7 @@ internal sealed partial class HostEngine : IDisposable
                     persist:p=>{
                         if(p.Prepared>p.Issued&&active!=target)throw new IOException("Destination changed.");
                         return Persist(()=>vault.SaveReceipt(batch.Id,p));
-                    },checkLease:()=>RequireSharingLease(scope));
+                    },checkLease:()=>{RequireSharingLease(scope);CheckToolbar(toolbar);});
             }
         }catch(Exception e){
             collection.Cancel(Error(e));
