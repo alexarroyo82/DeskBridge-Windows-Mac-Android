@@ -36,12 +36,15 @@ Enable **Share clipboard (text and images)** on the participating Windows machin
 
 ![DeskBridge toolbar with Capture, Paste, Page Up and Page Down](images/floating-toolbar.png)
 
-In Windows 2.5.1, enable **Floating Capture & Paste** from the DeskBridge tray. The bar appears once per active local physical monitor, not for a virtual layout tile or an Android device. Drag the grip to place each bar. A screen viewer may show the bar, and screen captures may include it. Hide it before a capture if you do not want it visible. No viewer-specific integration is needed.
+Right-click the **DeskBridge** tray icon and select **Floating Capture & Paste**. Each active local Windows display gets a toolbar. Drag the grip to move it. DeskBridge remembers each position. Use the tray toggle to hide or show all bars on that computer.
 
-- **Capture** uses the selected display and existing screenshot workflow; it does not create a separate collection.
-- **Paste** uses the existing paste action. Focus the intended window on that display before clicking. If focus, display or route cannot be confirmed, refocus and try only after checking what has already been delivered.
-- **Page Up / Page Down** send a local page action to the verified destination. Release held navigation keys and modifiers first. The toolbar will not force delivery to an ineligible desktop or ambiguous window.
-- Use matching Windows 2.5.1 builds for routed toolbar behavior. The Mac remains a Client and the Android remains a controller; neither gains Windows floating toolbars.
+| Button | How to use it |
+|---|---|
+| **Capture** | Click the toolbar on the display you want to capture. Images from different displays join the same ordered collection. |
+| **Paste** | Focus the intended window on that display, then click Paste. If the target changes, check what arrived before trying again. |
+| **Page Up** or **Page Down** | Focus a document or conversation and release held modifiers and navigation keys. Each click sends one page action. The application decides how to handle it. |
+
+Use matching Windows builds for routed clicks. DeskBridge refuses ambiguous targets. A screen viewer may show the toolbar, and screenshots may include it. Hide it before using a keyboard capture shortcut if you want it out of the image. The Mac Client and Android controller have no Windows toolbar.
 
 ## Shared Files
 

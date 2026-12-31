@@ -1,29 +1,43 @@
 # DeskBridge releases
 
-## [Windows 2.5.1](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.1)
+## [Windows 2.5.1](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.1) · December 31, 2026
 
-[**Windows 11 x64 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Windows-x64.zip) · [SHA-256 checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/SHA256SUMS-2.5.1.txt) · [Windows 2.5.0 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip)
+[**Windows 11 x64 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Windows-x64.zip) · [SHA-256 checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/SHA256SUMS-2.5.1.txt) · [Installation and upgrades](SETUP.md) · [Windows 2.5.0 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip)
 
-The Windows ZIP contains a public rebuild of the application code from the owner-tested `2.5.1-endpoint.1` build accepted on December 31, 2026. Only the synthetic qualification fixture changed after that trial; the Windows application logic and safety deadlines are unchanged. The rebuild keeps the same displayed version, omits app debug symbols and private build paths, and has a different executable checksum. Windows Host and Client use the same EXE. [Mac 238 DMG](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-Mac-2.5.0-238-arm64.dmg) and [Android 24003 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Android-24003.zip) remain at their existing release tags. There are no Mac, Android, iOS or PWA changes. If the Windows 2.5.1 links are not active yet, use the published 2.5.0 package rather than a source archive.
+Use the same **DeskBridge.exe** for the Host and Windows Client. The Windows download is unsigned and self-contained. Install it only where local policy permits. The [Mac 238 DMG](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-Mac-2.5.0-238-arm64.dmg) and [Android 24003 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Android-24003.zip) remain on their original releases.
 
 ### What's new in Windows 2.5.1
 
-- **Floating Capture & Paste** adds one draggable strip per local Windows display. It uses the existing capture and paste actions, plus Page Up and Page Down. The bars remember their positions, work with screen viewers that can interact with the Windows desktop, and may appear in captures. No remote-support plugin is required. The app refuses ambiguous paste and page targets. Use matching Windows builds for routed toolbar actions. See [daily use](USAGE.md#floating-windows-toolbar).
-- **Deliberate endpoint changes.** Wheel movement does not edit the TCP port or switch modes. Windows preserves separate Host and Client port, pairing and automatic connection preferences. Confirm before changing the saved destination or listener port; canceling or a failed save leaves the previous normal settings intact. A Client with no saved port requires explicit repair rather than silently using a default.
+- **Floating Capture & Paste.** Enable the [four-button toolbar](USAGE.md#floating-windows-toolbar) from the Windows tray. Each local display remembers its own position. Capture and Paste use the existing screenshot collection. Page Up and Page Down act on the focused application. If DeskBridge cannot verify the target, it refuses the paste or page command. The bar can appear in screen viewers and screenshots.
+- **Connection settings.** Scrolling over the TCP port or mode control no longer changes its value. Host and Client retain separate ports, pairing credentials and automatic connection preferences. DeskBridge asks before saving a different destination or listening port. A missing Client port requires an explicit choice.
 
 ### Verification and rollout
 
-The owner reported sustained daily use without observed issues on the earlier trial executable. That observation does not apply directly to the rebuilt EXE. The exact public rebuild passed isolated Windows qualification for endpoint persistence, toolbar placement and navigation, layout, continuity, wheel retirement, recovery with and without valid release evidence, and a 20-image paste. The Flight Recorder fixture separately verified completed timing records and a safely interrupted turn. These checks did not use the running installations, establish the cause of the older overnight UI expiry, or cover every sleep/wake, load or mixed-platform combination.
+The owner reported reliable daily use of the Windows trial. The published executable was rebuilt to remove private compiler paths and omit application debug symbols. It reports the same version as the trial but has a different SHA-256. The only subsequent Windows source changes were to two synthetic test files. Application logic and safety deadlines stayed unchanged.
+
+All **11 isolated Windows suites** passed on the published executable. These were local runs on an inactive desktop with disposable data.
+
+| Area | Recorded result |
+|---|---|
+| Application and endpoint checks | 116 self-checks and 35 connection settings checks passed. |
+| Toolbar and windows | 45 toolbar checks, 64 visibility samples, seven layout checks and 17 window continuity checks passed. |
+| Input during screenshot delivery | One session delivered 20 images in order, all 3,052 movements and all 763 wheel events. No stale input or safety stop was recorded. |
+| Recovery | Missing release proof kept sharing stopped. Verified release allowed a fresh authenticated route. |
+| Wheel retirement and Flight Recorder | Five retirement cases passed. The recorder distinguished two completed timing samples from a separate, safely interrupted operation. |
+
+The physical trial and isolated tests cover different conditions. The earlier overnight UI expiry remains unexplained. See [known limitations](LIMITS.md) and the [release preparation record](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/pull/1).
+
+### Download verification
 
 | Item | Identity |
 |---|---|
 | Windows build | `2.5.1-endpoint.1` |
-| Public `DeskBridge.exe` SHA-256 | `4d195e9bbb7a509f52e11c818f2b874632d812bb219f317fc891a3680d5771ef` |
-| Windows source Git tree (includes synthetic fixture) | `982b279995fa241c5a3aba2c9599a8a49a26a8dc` |
-| Mac | 2.5.0 build 238, Apple Silicon, ad-hoc signed and not notarized |
-| Android | `2.4.0-mobilefiles.2`, signed APK, code 24003 |
+| Windows ZIP SHA-256 | `5eef332ad9fb370803896c9ac134971fd2fcf79d560090050e79161f5c6d5051` |
+| Published EXE SHA-256 | `4d195e9bbb7a509f52e11c818f2b874632d812bb219f317fc891a3680d5771ef` |
+| [Tagged source](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/tree/v2.5.1) | `48f6f8ae5629845a566d98ac1fd76c9d25ac7401` |
+| Windows source tree | `982b279995fa241c5a3aba2c9599a8a49a26a8dc` |
 
-Follow [safe switch and rollback](SETUP.md#safe-switch-and-rollback). Preserve pairing, closed profiles and the current pool. Before using an older build, reduce the capture limit when needed and keep the current settings backup: an older Windows save may discard the inactive role's newer preferences.
+For the offline guides, choose the [single Markdown document](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Support.md) or [illustrated ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Support.zip). The packaged guides reflect the release snapshot. Use the [current setup instructions](SETUP.md#safe-switch-and-rollback) for upgrades and rollback. Preserve pairing and back up closed profiles and the Shared Files pool. Older Windows versions may discard the inactive role’s preferences when saving settings.
 
 ## [2.5.0](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.0) · December 26, 2026
 
