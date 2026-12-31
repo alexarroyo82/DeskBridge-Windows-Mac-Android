@@ -1,5 +1,30 @@
 # DeskBridge releases
 
+## [Windows 2.5.1](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.1) · Windows build accepted December 31, 2026
+
+[**Windows 11 x64 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Windows-x64.zip) · [SHA-256 checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/SHA256SUMS-2.5.1.txt) · [Windows 2.5.0 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip)
+
+The Windows ZIP wraps the unchanged, owner-tested `2.5.1-endpoint.1` executable. Windows Host and Client use the same EXE. [Mac 238 DMG](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-Mac-2.5.0-238-arm64.dmg) and [Android 24003 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Android-24003.zip) remain at their existing release tags. There are no Mac, Android, iOS or PWA changes. If the Windows 2.5.1 links are not active yet, use the published 2.5.0 package rather than a source archive.
+
+### What's new in Windows 2.5.1
+
+- **Floating Capture & Paste** adds one draggable strip per local Windows display. It uses the existing capture and paste actions, plus Page Up and Page Down. The bars remember their positions, work with screen viewers that can interact with the Windows desktop, and may appear in captures. No remote-support plugin is required. The app refuses ambiguous paste and page targets. Use matching Windows builds for routed toolbar actions. See [daily use](USAGE.md#floating-windows-toolbar).
+- **Deliberate endpoint changes.** Wheel movement does not edit the TCP port or switch modes. Windows preserves separate Host and Client port, pairing and automatic connection preferences. Confirm before changing the saved destination or listener port; canceling or a failed save leaves the previous normal settings intact. A Client with no saved port requires explicit repair rather than silently using a default.
+
+### Verification and rollout
+
+The owner reported sustained daily use without observed issues. The retained Windows qualification for this binary covered endpoint persistence and authenticated reconnect, toolbar placement and navigation, safe recovery, display layout, continuity, a 20-image paste and self-tests. It did not establish the cause of the older overnight UI expiry or cover every sleep/wake, load or mixed-platform combination.
+
+| Item | Identity |
+|---|---|
+| Windows build | `2.5.1-endpoint.1` |
+| `DeskBridge.exe` SHA-256 | `bd12a00c49a91d98d262cfd34d1fa3f2cf3eaf636cb7018b8fb7812ae9238937` |
+| Windows source Git tree | `0a3854f0adfc952b66da28c2a824a143ece275b8` |
+| Mac | 2.5.0 build 238, Apple Silicon, ad-hoc signed and not notarized |
+| Android | `2.4.0-mobilefiles.2`, signed APK, code 24003 |
+
+Follow [safe switch and rollback](SETUP.md#safe-switch-and-rollback). Preserve pairing, closed profiles and the current pool. Before using an older build, reduce the capture limit when needed and keep the current settings backup: an older Windows save may discard the inactive role's newer preferences.
+
 ## [2.5.0](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.0) · December 26, 2026
 
 [**Windows 11 x64 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip) · [**Apple Silicon DMG**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-Mac-2.5.0-238-arm64.dmg) · [**Android 24003 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Android-24003.zip) · [SHA-256 checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/SHA256SUMS-2.5.0.txt)

@@ -9,6 +9,12 @@ Start with platform, role, version on both ends, intended destination, last succ
 3. **Which authority failed first?** Check pause/lock, active destination, first stop reason, heartbeat and file grant separately. If only one command failed, check destination focus or permissions before changing anything.
 4. **Can you recover safely?** Release holds. Use the smallest action below. Stop after one discriminating check if it fails. Preserve the first failure before retrying. For a regression after an update, follow [closed-profile rollback](SETUP.md) only with approval.
 
+## Windows 2.5.1 toolbar and endpoint checks
+
+- **Toolbar missing:** From the regular Windows tray icon, turn on **Floating Capture & Paste**. Check the local display and whether the viewer is showing it. The toolbar is not a Mac or Android overlay. See [daily use](USAGE.md#floating-windows-toolbar).
+- **Paste or page action refused:** Check the intended window, display and active route. Refocus the destination and release held modifiers. Check what already arrived before repeating a paste. A refusal does not by itself show a disconnect.
+- **Wrong or missing Client port:** Compare the Client field with the actual Windows listener on the Host. Enter the verified port deliberately and confirm only the intended destination. Do not reset trusted pairing or substitute a default to make Connect proceed.
+
 ## Connection and control
 
 Each middle column names a boundary and possible causes. Treat them as hypotheses unless confirmed by the observation. The last column gives the escalation trigger and minimum useful evidence.

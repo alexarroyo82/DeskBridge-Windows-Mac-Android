@@ -1,12 +1,12 @@
 # AI-Assisted Setup & Technical Support
 
-**Reference edition • Windows 2.5.0-expansion.6 • Mac 2.5.0 build 238 • Android 2.4.0-mobilefiles.2**
+**Reference edition • Windows 2.5.1-endpoint.1 • Mac 2.5.0 build 238 • Android 2.4.0-mobilefiles.2**
 
 Start with the [operating instructions](OPERATING-INSTRUCTIONS.md) and [copyable prompt](PROMPT.md). You can give the public reference to a preferred AI assistant for setup and troubleshooting. Never include live pairing codes, personal screenshots, exported diagnostics, private paths or data from your desk. The [MIT license](../../LICENSE) covers the project material. This is self-help with no guaranteed support.
 
 ### Take the reference with you
 
-From the [release page](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.0), download **DeskBridge-2.5.0-Support.md** for a single text attachment or **DeskBridge-2.5.0-Support.zip** for a browsable folder. Verify against **SHA256SUMS-2.5.0.txt**. Use these guides for installation instead of historical tag documents. Extract the whole ZIP and open this file in a Markdown reader. The text edition contains the same guidance without the illustrations. No repository login is needed to read a local copy. Source paths identify components in the repository and are not required to use the reference.
+From the [release page](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.1), download **DeskBridge-2.5.1-Support.md** for a single text attachment or **DeskBridge-2.5.1-Support.zip** for a browsable folder. Verify against **SHA256SUMS-2.5.1.txt**. Use these guides for installation instead of historical tag documents. Extract the whole ZIP and open this file in a Markdown reader. The text edition contains the same guidance without the illustrations. No repository login is needed to read a local copy. Source paths identify components in the repository and are not required to use the reference.
 
 | Task | Read in this order |
 |---|---|

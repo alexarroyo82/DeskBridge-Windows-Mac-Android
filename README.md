@@ -8,13 +8,19 @@ DeskBridge began as a way to work across two computers without switching input d
 
 | Your device | What to get | What it does |
 |---|---|---|
-| Windows 11 x64 | [**Windows 2.5.0 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip) · [Setup and upgrades](docs/SETUP.md) | One unsigned, self-contained executable for Host and Client. Use the same build on both PCs. |
+| Windows 11 x64 | [**Windows 2.5.1 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Windows-x64.zip) · [Setup and upgrades](docs/SETUP.md) | Build `2.5.1-endpoint.1`. One unsigned, self-contained executable for Host and Client. Use the same build on both PCs. |
 | Apple Silicon Mac, macOS 14+ | [**Mac 2.5.0 DMG**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-Mac-2.5.0-238-arm64.dmg) · [Installation and permissions](docs/MAC.md) | Menu-bar Client, build 238. Ad-hoc signed, without Developer ID or Apple notarization. Gatekeeper may block first launch. |
 | Android 12+ | [Android 24003 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Android-24003.zip) · [Install and pair](docs/ANDROID.md) | Signed 2.4.0-mobilefiles.2 APK. Foreground controller and file access. No desktop tile. |
 
-[2.5.0 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.0) · [SHA-256 checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/SHA256SUMS-2.5.0.txt) · [Changelog and evidence](docs/RELEASE.md) · [Windows RC16 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16) · [Mac 236 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Mac-2.3.0-236-arm64.zip)
+[2.5.1 release](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.5.1) · [SHA-256 checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/SHA256SUMS-2.5.1.txt) · [Windows 2.5.0 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip) · [Changelog and evidence](docs/RELEASE.md) · [Windows RC16 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/tag/v2.4.0-portfolio.rc16) · [Mac 236 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Mac-2.3.0-236-arm64.zip)
 
-**What's new in 2.5.0**
+**What's new in Windows 2.5.1**
+
+- Turn on **Floating Capture & Paste** from the Windows tray for **Capture**, **Paste**, **Page Up** and **Page Down** on each local display. The toolbar can appear in screen viewers and captures. Paste and page actions stop if the intended window cannot be verified.
+- The Windows TCP port field no longer changes on mouse-wheel scroll. Host and Client retain separate connection preferences; changing a saved destination or port requires confirmation.
+- Mac build 238 and Android 24003 remain unchanged. [Windows 2.5.0 remains available](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip) if the 2.5.1 assets have not been published or you need to roll back.
+
+**Also available from Windows 2.5.0**
 
 - Collect up to **20 screenshots** across Windows and Mac desktops. The default remains **15**. Update every participating desktop before raising the limit.
 - Right-click a display in the Host layout to scale its representation from **25% to 400%** and align it horizontally or vertically. Physical resolution stays unchanged.

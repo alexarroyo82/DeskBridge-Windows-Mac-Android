@@ -20,6 +20,10 @@ Near the Windows clock, open the **upward caret** for hidden icons. Hover to rea
 
 Both main menus also show read-only connection and collection status. **Clear Collection** asks for confirmation. **Cancel Batch** stops remaining dispatch. **Restore Last Batch** offers recovery when available. **Ordinary paste: physical Ctrl+V** is a reminder. Availability follows actual state. Use the Host for collection policy.
 
+## Floating Capture & Paste
+
+Right-click the regular **DeskBridge** tray icon and choose **Floating Capture & Paste**. This switches the toolbar on or off for the local Windows app. Drag the grip to reposition each bar. The bar close button hides the toolbar; it does not disconnect sharing or exit DeskBridge. See [toolbar controls and safe targeting](USAGE.md#floating-windows-toolbar).
+
 ## If control sticks
 
 Release physical keys and buttons. Use the physical Host keyboard's **Ctrl+Alt+F12** by default. Check the emergency function key under Preferences before testing. In broker-controlled operation the emergency chord revokes sharing and may require **Connect**. Treat it as a safety stop. It does not authorize lock-screen or UAC access.
