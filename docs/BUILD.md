@@ -23,6 +23,10 @@ python tests/windows_smoke.py
 
 The driver runs two explicit fixture entry points with synthetic data and disposable paths. Receipts stay under `.phase1/`. Running the built EXE normally starts the application and uses the normal Windows profile and listeners. Use a disposable Windows account or isolated test machine for an interactive trial.
 
+### Prepare a public Windows binary
+
+Use a clean, isolated copy of the reviewed source. For the public single-file build, add `-p:DebugType=None`, `-p:DebugSymbols=false`, and `"-p:PathMap=$((Get-Location).Path)=/_/windows"` to the publish command above while in `windows/`. These options omit app debugging symbols and map compiler-emitted source paths to a neutral root; they do not change app code or dependency versions. Keep normal developer builds unchanged. Before packaging, inspect the executable and its embedded assemblies for private paths, confirm that no PDBs ship, and qualify the exact new executable. A rebuild has its own SHA-256 even when the displayed build version is unchanged.
+
 ## macOS
 
 The [downloadable DMG](MAC.md) contains build 238. The same source revision is included here. Keep the sibling `package/` directory for the artwork. No compiler is needed to install the app.

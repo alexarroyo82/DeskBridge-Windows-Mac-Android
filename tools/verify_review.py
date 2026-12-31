@@ -47,6 +47,6 @@ print(f"2.5.1 source trees and wrapper match. {links} local links verified.")
 if "--windows" in sys.argv:
     exe = root / ".phase1/publish/DeskBridge.exe"
     require(sha256(exe.read_bytes()).hexdigest() ==
-            "bd12a00c49a91d98d262cfd34d1fa3f2cf3eaf636cb7018b8fb7812ae9238937",
-            "Expected the Windows 2.5.1-endpoint.1 executable")
+            "e3e6500d6b41a66e20e3e95aa6dac4499282b40cadb2c29807c6e936586a425f",
+            "Expected the public Windows 2.5.1-endpoint.1 executable")
     subprocess.run([sys.executable, "tests/windows_smoke.py"], cwd=root, check=True)
