@@ -4,7 +4,7 @@
 
 [**Windows 11 x64 ZIP**](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/DeskBridge-2.5.1-Windows-x64.zip) · [SHA-256 checksums](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.1/SHA256SUMS-2.5.1.txt) · [Windows 2.5.0 rollback](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-2.5.0-Windows-x64.zip)
 
-The Windows ZIP contains a public rebuild from the same Windows source as the owner-tested `2.5.1-endpoint.1` build accepted on December 31, 2026. It keeps the same displayed version, omits app debug symbols and private build paths, and has a different executable checksum. Windows Host and Client use the same EXE. [Mac 238 DMG](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-Mac-2.5.0-238-arm64.dmg) and [Android 24003 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Android-24003.zip) remain at their existing release tags. There are no Mac, Android, iOS or PWA changes. If the Windows 2.5.1 links are not active yet, use the published 2.5.0 package rather than a source archive.
+The Windows ZIP contains a public rebuild of the application code from the owner-tested `2.5.1-endpoint.1` build accepted on December 31, 2026. Only the synthetic qualification fixture changed after that trial; the Windows application logic and safety deadlines are unchanged. The rebuild keeps the same displayed version, omits app debug symbols and private build paths, and has a different executable checksum. Windows Host and Client use the same EXE. [Mac 238 DMG](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.5.0/DeskBridge-Mac-2.5.0-238-arm64.dmg) and [Android 24003 ZIP](https://github.com/alexarroyo82/DeskBridge-Windows-Mac-Android/releases/download/v2.4.0-portfolio.rc14-review.2/DeskBridge-Android-24003.zip) remain at their existing release tags. There are no Mac, Android, iOS or PWA changes. If the Windows 2.5.1 links are not active yet, use the published 2.5.0 package rather than a source archive.
 
 ### What's new in Windows 2.5.1
 
@@ -13,13 +13,13 @@ The Windows ZIP contains a public rebuild from the same Windows source as the ow
 
 ### Verification and rollout
 
-The owner reported sustained daily use without observed issues on the earlier trial executable. That observation does not apply directly to the rebuilt EXE. Isolated qualification of the public rebuild is separate from physical-device testing. Neither establishes the cause of the older overnight UI expiry or covers every sleep/wake, load or mixed-platform combination.
+The owner reported sustained daily use without observed issues on the earlier trial executable. That observation does not apply directly to the rebuilt EXE. The exact public rebuild passed isolated Windows qualification for endpoint persistence, toolbar placement and navigation, layout, continuity, wheel retirement, recovery with and without valid release evidence, and a 20-image paste. The Flight Recorder fixture separately verified completed timing records and a safely interrupted turn. These checks did not use the running installations, establish the cause of the older overnight UI expiry, or cover every sleep/wake, load or mixed-platform combination.
 
 | Item | Identity |
 |---|---|
 | Windows build | `2.5.1-endpoint.1` |
-| Public `DeskBridge.exe` SHA-256 | `e3e6500d6b41a66e20e3e95aa6dac4499282b40cadb2c29807c6e936586a425f` |
-| Windows source Git tree | `0a3854f0adfc952b66da28c2a824a143ece275b8` |
+| Public `DeskBridge.exe` SHA-256 | `4d195e9bbb7a509f52e11c818f2b874632d812bb219f317fc891a3680d5771ef` |
+| Windows source Git tree (includes synthetic fixture) | `982b279995fa241c5a3aba2c9599a8a49a26a8dc` |
 | Mac | 2.5.0 build 238, Apple Silicon, ad-hoc signed and not notarized |
 | Android | `2.4.0-mobilefiles.2`, signed APK, code 24003 |
 

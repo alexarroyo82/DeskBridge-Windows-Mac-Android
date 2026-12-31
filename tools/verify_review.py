@@ -8,7 +8,7 @@ from urllib.parse import unquote
 
 root = Path(__file__).resolve().parents[1]
 expected = {
-    "windows": "0a3854f0adfc952b66da28c2a824a143ece275b8",
+    "windows": "982b279995fa241c5a3aba2c9599a8a49a26a8dc",
     "macos": "475df8dd02fe6d3e43786c16f2e433fe8c162aa8",
     "package": "1aecd770a8b15c706697583a19e2f44892629799",
     "android": "f712090697e829a58cad8b2ab5c8adbcdbb2c7f4",
@@ -47,6 +47,6 @@ print(f"2.5.1 source trees and wrapper match. {links} local links verified.")
 if "--windows" in sys.argv:
     exe = root / ".phase1/publish/DeskBridge.exe"
     require(sha256(exe.read_bytes()).hexdigest() ==
-            "e3e6500d6b41a66e20e3e95aa6dac4499282b40cadb2c29807c6e936586a425f",
+            "4d195e9bbb7a509f52e11c818f2b874632d812bb219f317fc891a3680d5771ef",
             "Expected the public Windows 2.5.1-endpoint.1 executable")
     subprocess.run([sys.executable, "tests/windows_smoke.py"], cwd=root, check=True)

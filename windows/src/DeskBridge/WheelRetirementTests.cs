@@ -9,7 +9,19 @@ internal static class WheelRetirementTests
     internal const int PendingMode=17;
     internal static void WaitInPrivateSubmission(RecoveryChannel c)
     {
+        long started=Stopwatch.GetTimestamp();
         c[RecoveryField.TestTrafficDone]++;
+        if(c[RecoveryField.TestTraffic]==FlightTests.CompleteWheelAfterLease){
+            // Only the Flight Recorder fixture selects this mode. Exercise the real lease,
+            // then allow this exact private wheel call to return without a host round trip.
+            while(true){
+                var stop=c.Stop;
+                if(stop==RecoveryStop.BrokerExpired && Stopwatch.GetElapsedTime(started).TotalMilliseconds>=RecoveryChannel.LeaseMs)return;
+                if(stop!=RecoveryStop.None && stop!=RecoveryStop.BrokerExpired)
+                    throw new InvalidOperationException("Controlled wheel wait was interrupted before lease expiry");
+                Thread.Sleep(2);
+            }
+        }
         while(c[RecoveryField.TestTraffic]<=0)Thread.Sleep(2);
     }
 
