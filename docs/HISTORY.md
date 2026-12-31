@@ -4,6 +4,10 @@ The first retained request arrived **November 5, 2026 at 23:23 Central**. The ow
 
 The owner made product decisions and evaluated real behavior. AI coding tools implemented, inspected, tested and packaged changes under those constraints. The [case study](CASE-STUDY.md) follows the mechanisms in depth. Dates here use US Central time. Engineering commit IDs identify the retained private development repository. The later curated import has a separate history.
 
+## Windows 2.5.1 follow-up
+
+The owner asked for capture and paste controls that worked through an ordinary remote screen viewer. The Windows toolbar added per-display positions and Page Up/Down after earlier iterations were not visible where needed. A later endpoint test reproduced an unfocused numeric port control changing on scroll and a subsequent Connect saving that value. The accepted `2.5.1-endpoint.1` build corrected that path, separated role preferences and was accepted after daily use on December 31, 2026. The earlier overnight UI expiry was not conclusively diagnosed. See [release notes](RELEASE.md).
+
 ## What the record supports through December 14
 
 The December 15–16 release updates are excluded from these counts.

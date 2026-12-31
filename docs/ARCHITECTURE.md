@@ -2,6 +2,8 @@
 
 DeskBridge coordinates a trusted local desk. The Windows Host owns the map, desktop sessions, controller admission and pool. Each destination enforces local eligibility. There is no cloud account or remote desktop video stream.
 
+In Windows 2.5.1, `CaptureBar.cs` manages per-display toolbar presentation and `ToolbarCommands.cs` binds a command to the eligible display, destination and route. Capture and paste still use the shared collection and clipboard pipeline. `Settings.cs` and `SettingsForm.cs` separate Host and Client connection preferences in the existing protected profile and validate endpoint changes before saving.
+
 ```mermaid
 flowchart LR
     K[Physical input] --> B[Windows broker]

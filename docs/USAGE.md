@@ -24,13 +24,24 @@ Enable **Share clipboard (text and images)** on the participating Windows machin
 
 ![Collection panel with five captured items and one pending](images/screenshot-collection.png)
 
-**Choose the batch limit on the Windows Host.** Set **Images** to 5–20 and select **Save settings**. The default is 15. For batches larger than 15 use Windows 2.5.0 on both PCs and build 238 on a participating Mac. Keep 15 or fewer with any earlier desktop. The cache budget can fill before you reach the count limit. Android can trigger actions on a desktop but cannot receive the collection.
+**Choose the batch limit on the Windows Host.** Set **Images** to 5–20 and select **Save settings**. The default is 15. For batches larger than 15 use compatible Windows builds (2.5.0 or later) on both PCs and build 238 on a participating Mac. Keep 15 or fewer with any earlier desktop. The cache budget can fill before you reach the count limit. Android can trigger actions on a desktop but cannot receive the collection.
 
 1. With Host shortcuts enabled, **Ctrl+Alt+Shift+F9** captures the target screen by default. Check the active device first. Captures keep their reserved order. A pending reservation is still in progress.
 2. Open **Screenshots**. Check the collection count, selection and status. **Copy Selected** prepares one image for ordinary paste. Return focus to the receiving application first.
 3. Focus an image-capable field. Use **Ctrl+Alt+Shift+F10** by default for routed paste. Keep the route and receiving focus stable. You can configure the keys, collection, cache size, paste spacing and auto-clear behavior on the Host.
 4. Queued means waiting. A dispatch receipt means the paste command was issued. Only the destination can confirm that content appeared. Verify the actual document before clearing anything.
 5. **Cancel Batch** stops further work. Crossing screens or changing focus before the last command can interrupt delivery. Starting with RC15, once the Host records every command issued, crossing screens allows cleanup to finish. Wait for completion before starting another batch. Auto-clear requires a completed result. Check what actually landed. **Prepare resume** checks receipts and prepares the remainder. Return to the original target and deliberately paste again. If confirmation is uncertain, compare items and use **Set retry point** at the first missing one. Avoid duplicating accepted content. **Restore Last Batch** is available only while retained. **Clear Collection** removes the collection after confirmation.
+
+## Floating Windows toolbar
+
+![DeskBridge toolbar with Capture, Paste, Page Up and Page Down](images/floating-toolbar.png)
+
+In Windows 2.5.1, enable **Floating Capture & Paste** from the DeskBridge tray. The bar appears once per active local physical monitor, not for a virtual layout tile or an Android device. Drag the grip to place each bar. A screen viewer may show the bar, and screen captures may include it. Hide it before a capture if you do not want it visible. No viewer-specific integration is needed.
+
+- **Capture** uses the selected display and existing screenshot workflow; it does not create a separate collection.
+- **Paste** uses the existing paste action. Focus the intended window on that display before clicking. If focus, display or route cannot be confirmed, refocus and try only after checking what has already been delivered.
+- **Page Up / Page Down** send a local page action to the verified destination. Release held navigation keys and modifiers first. The toolbar will not force delivery to an ineligible desktop or ambiguous window.
+- Use matching Windows 2.5.1 builds for routed toolbar behavior. The Mac remains a Client and the Android remains a controller; neither gains Windows floating toolbars.
 
 ## Shared Files
 

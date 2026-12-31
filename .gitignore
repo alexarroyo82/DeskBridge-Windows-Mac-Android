@@ -67,6 +67,8 @@ diagnostic-exports/
 !/docs/images/host-dark.png
 !/docs/images/screenshot-collection.png
 !/docs/images/shared-files-dark.png
+# Reviewed, metadata-free crop of the floating toolbar controls only
+!/docs/images/floating-toolbar.png
 *.cer
 *.der
 *.mobileprovision
